@@ -23,7 +23,7 @@ import {
   submitVote,
 } from './firebase-config.js';
 import { soundFX } from './snow-and-audio.js';
-import { createTree3D } from './tree3d.js';
+import { createTree3D } from './tree3d.js?v=3d2';
 
 const MAX_SELECTIONS = 5;
 const MAX_COMMENT_LEN = 300;
@@ -890,8 +890,15 @@ function bindEvents() {
 }
 
 /* ============================================================================
- * ІСКЕ ҚОСУ
+ * ІСКЕ ҚОСУ (кэштен/баяу желіден тәуелсіз жылдам 3D жүктеу)
  * ============================================================================ */
+
+function withTimeout(promise, ms, fallbackValue) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallbackValue), ms)),
+  ]);
+}
 
 async function init() {
   renderCategoryChips(el.categoryLegend, state.activeCategory);
@@ -905,35 +912,18 @@ async function init() {
     el.demoPill.hidden = false;
   }
 
-  // Санауыш пен fingerprint тексеруін қатар орындаймыз
-  const [totalResult, visitorId] = await Promise.all([
-    getTotalVoters().catch((err) => {
-      console.warn('Дауыс санын алу мүмкін болмады:', err);
-      return 0;
-    }),
-    getVisitorId(),
-  ]);
-
-  state.visitorId = visitorId;
-  updateVoteCounterUI(totalResult);
-
-  if (!IS_PREVIEW) {
-    const votedLocally = Boolean(localStorage.getItem(getVotedStorageKey()));
-    let votedInDb = false;
-    try {
-      votedInDb = await hasFingerprintVoted(visitorId);
-    } catch (err) {
-      console.warn('Базадан fingerprint тексеру мүмкін болмады:', err);
-    }
-
-    if (votedLocally || votedInDb) {
-      showVotedScreen('already-voted');
-      return;
-    }
+  // Жергілікті localStorage тексеру (лезде)
+  const votedLocally = !IS_PREVIEW && Boolean(localStorage.getItem(getVotedStorageKey()));
+  if (votedLocally) {
+    showVotedScreen('already-voted');
+    withTimeout(getTotalVoters().catch(() => 0), 6000, 0).then((total) => {
+      updateVoteCounterUI(total);
+    });
+    return;
   }
 
-  // 3D шыршаны іске қосу (WebGL қатесі болса автоматты түрде «Тізім» ашылады)
-  tree3d = await createTree3D({
+  // 3D шыршаны желіні күтпей бірден іске қосу (WebGL қатесі болса «Тізім» ашылады)
+  const treePromise = createTree3D({
     container: el.sceneContainer,
     teachers: DISPLAY_TEACHERS,
     getCategory: getCategoryById,
@@ -948,13 +938,44 @@ async function init() {
       el.webglFallbackNote.hidden = false;
       openListSheet();
     },
+  }).then((instance) => {
+    tree3d = instance;
+    if (tree3d && !tree3d.isFallback) {
+      tree3d.setTotalVoters(state.totalVoters);
+      tree3d.setSelectedIds(state.selectedIds);
+      tree3d.applyFilter(state.activeCategory, state.searchQuery);
+      update3DPauseState();
+    }
   });
 
-  if (tree3d && !tree3d.isFallback) {
-    tree3d.setTotalVoters(state.totalVoters);
-    tree3d.setSelectedIds(state.selectedIds);
-    tree3d.applyFilter(state.activeCategory, state.searchQuery);
-  }
+  // Санауыш пен fingerprint тексеруін қатар орындаймыз (3D-ді бөгемейді)
+  const totalPromise = withTimeout(
+    getTotalVoters().catch((err) => {
+      console.warn('Дауыс санын алу мүмкін болмады:', err);
+      return 0;
+    }),
+    6000,
+    0
+  ).then((total) => {
+    updateVoteCounterUI(total);
+  });
+
+  const fpPromise = withTimeout(getVisitorId(), 6000, null).then(async (visitorId) => {
+    if (!visitorId) return;
+    state.visitorId = visitorId;
+    if (IS_PREVIEW) return;
+    try {
+      const votedInDb = await withTimeout(hasFingerprintVoted(visitorId), 6000, false);
+      if (votedInDb) {
+        localStorage.setItem(getVotedStorageKey(), new Date().toISOString());
+        showVotedScreen('already-voted');
+      }
+    } catch (err) {
+      console.warn('Базадан fingerprint тексеру мүмкін болмады:', err);
+    }
+  });
+
+  await Promise.allSettled([treePromise, totalPromise, fpPromise]);
 }
 
 init();
