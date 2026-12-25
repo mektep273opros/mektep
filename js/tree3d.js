@@ -5,8 +5,9 @@
  * - UnrealBloomPass / EffectComposer ЖОҚ — жеңіл THREE.Sprite glow қолданылады
  * - Ұстаздар санына қарай (33–40+) динамикалық 7 ярусты үлкейтілген шырша
  * - Ортақ геометриялар мен текстуралар
- * - Бұтақ бетіне THREE.Raycaster арқылы дәл бекітілген шыны шарлар мен жіптер
- * - Тік бағдарланған коронка, сыртқа қарайтын қазақша инициалдар (Noto Serif)
+ * - 9 сәулелі Raycaster арқылы шырша сыртына таза қойылған шыны шарлар мен жіптер
+ * - Спиральді алтын бұрыш (Golden Angle / Fibonacci cone) + дистанция релаксациясы
+ * - «Имя Ф.» форматы: шар бетінде (Manrope + Noto Serif) және 2D белгіде
  * - Санат түстерінің қатар жиналып қалмауы (greedy interleaving)
  * - CSS2DRenderer + тарылтылған dot product арқылы таза алдыңғы жазулар
  * - 1.45× көрінбейтін хитбокс және саусақпен айналдыру кезіндегі жалған басудан қорғаныс
@@ -16,6 +17,20 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const GOLDEN_ANGLE = 2.39996323;
+
+/**
+ * «Фамилия Имя» -> «Имя Ф.» форматына айналдыру.
+ * Мысалы: «Тогызбаева Айдана» -> «Айдана Т.», «Мухамбетжанұлы Бауыржан» -> «Бауыржан М.»
+ */
+export function formatShortName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[1]} ${parts[0][0].toUpperCase()}.`;
+  }
+  return parts[0] || '';
+}
 
 function escapeHtml(str) {
   return String(str)
@@ -80,11 +95,11 @@ function createSnowTexture(size = 64) {
 }
 
 /**
- * Ұстаздың инициалдары мен аязды өрнегі бар шар текстурасы (Noto Serif).
+ * Ұстаздың «Имя» + «Ф.» жазуы мен аязды өрнегі бар шар текстурасы.
  * SphereGeometry-де ballMesh.rotation.y = -Math.PI / 2 болғанда,
  * u = 0.5 (x = w * 0.5) дәл локалды +Z бағытына (сыртқа) тік қарайды.
  */
-function createBaubleTexture(initials, cat) {
+function createBaubleTexture(fullName, cat) {
   const w = 512;
   const h = 256;
   const canvas = document.createElement('canvas');
@@ -106,28 +121,34 @@ function createBaubleTexture(initials, cat) {
   ctx.strokeStyle = 'rgba(255, 238, 196, 0.22)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.22);
-  ctx.lineTo(w, h * 0.22);
-  ctx.moveTo(0, h * 0.78);
-  ctx.lineTo(w, h * 0.78);
+  ctx.moveTo(0, h * 0.19);
+  ctx.lineTo(w, h * 0.19);
+  ctx.moveTo(0, h * 0.81);
+  ctx.lineTo(w, h * 0.81);
   ctx.stroke();
 
   ctx.setLineDash([4, 9]);
   ctx.strokeStyle = 'rgba(255, 245, 220, 0.26)';
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.27);
-  ctx.lineTo(w, h * 0.27);
-  ctx.moveTo(0, h * 0.73);
-  ctx.lineTo(w, h * 0.73);
+  ctx.moveTo(0, h * 0.24);
+  ctx.lineTo(w, h * 0.24);
+  ctx.moveTo(0, h * 0.76);
+  ctx.lineTo(w, h * 0.76);
   ctx.stroke();
   ctx.restore();
 
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  const hasTwo = parts.length >= 2;
+  const firstName = hasTwo ? parts[1] : parts[0] || '';
+  const surnameInitial = hasTwo ? `${parts[0][0].toUpperCase()}.` : '';
+
   const drawMedallion = (cx) => {
+    const cy = h / 2;
     ctx.save();
-    // Нәзік шеңбер медальон
+    // Кеңейтілген шеңбер медальон (толық есім анық сыйып, бүйірге бүгілмейді)
     ctx.beginPath();
-    ctx.arc(cx, h / 2, 58, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(6, 14, 24, 0.24)';
+    ctx.arc(cx, cy, 66, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(6, 14, 24, 0.28)';
     ctx.fill();
     ctx.lineWidth = 2.6;
     ctx.strokeStyle = 'rgba(255, 230, 170, 0.56)';
@@ -137,19 +158,38 @@ function createBaubleTexture(initials, cat) {
     for (let i = 0; i < 12; i += 1) {
       const a = (i / 12) * Math.PI * 2;
       ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * 67, h / 2 + Math.sin(a) * 67, 2.1, 0, Math.PI * 2);
+      ctx.arc(cx + Math.cos(a) * 74, cy + Math.sin(a) * 74, 2.0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255, 244, 214, 0.44)';
       ctx.fill();
     }
 
-    // Инициалдар (Noto Serif, қазақша Ә, І, Ң, Ғ, Ү, Ұ, Қ, Ө, Һ)
-    ctx.font = '700 50px "Noto Serif", Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
     ctx.shadowBlur = 9;
-    ctx.fillStyle = '#fff6de';
-    ctx.fillText(initials, cx, h / 2 + 2);
+
+    // Ұзын есімдерге (Гулшахрам, Гулназира, Женискуль т.б.) шрифт өлшемін автоматты таңдау
+    let fontSize = 26;
+    ctx.font = `700 ${fontSize}px "Manrope", sans-serif`;
+    while (fontSize > 14 && ctx.measureText(firstName).width > 106) {
+      fontSize -= 1;
+      ctx.font = `700 ${fontSize}px "Manrope", sans-serif`;
+    }
+
+    if (hasTwo) {
+      // Үстіңгі жол: толық Имя (Manrope)
+      ctx.fillStyle = '#fff8e6';
+      ctx.fillText(firstName, cx, cy - 11);
+
+      // Төменгі жол: фамилияның бірінші әрпі + нүкте (Noto Serif)
+      ctx.font = '700 22px "Noto Serif", Georgia, serif';
+      ctx.fillStyle = '#ffd97d';
+      ctx.fillText(surnameInitial, cx, cy + 20);
+    } else {
+      ctx.fillStyle = '#fff8e6';
+      ctx.fillText(firstName, cx, cy + 1);
+    }
+
     ctx.restore();
   };
 
@@ -220,37 +260,7 @@ function interleaveTeachersByCategory(list) {
 }
 
 /**
- * Ұстаздарды ярус шеңберінің ұзындығына пропорционал бөлу (төменнен жоғары қарай).
- * 33 ұстаз, 7 ярус болғанда: төменнен [7, 6, 6, 5, 4, 3, 2], жоғарыдан 2→3→4→5→6→6→7 = 33.
- */
-function allocateCountsToTiers(total, tierDefs) {
-  if (total === 33 && tierDefs.length === 7) {
-    return [7, 6, 6, 5, 4, 3, 2];
-  }
-  const n = tierDefs.length;
-  const counts = new Array(n).fill(0);
-  if (total <= 0 || n === 0) return counts;
-
-  const weights = tierDefs.map((t) => Math.max(0.5, t.r));
-  const weightSum = weights.reduce((acc, w) => acc + w, 0);
-
-  const exact = weights.map((w) => (w / weightSum) * total);
-  const remainders = exact.map((val, idx) => {
-    const base = Math.floor(val);
-    counts[idx] = base;
-    return { idx, rem: val - base };
-  });
-
-  let left = total - counts.reduce((acc, c) => acc + c, 0);
-  remainders.sort((a, b) => b.rem - a.rem || a.idx - b.idx);
-  for (let i = 0; i < left; i += 1) {
-    counts[remainders[i % remainders.length].idx] += 1;
-  }
-  return counts;
-}
-
-/**
- * Көпқабатты Low-Poly шырша ярусын салу (төбесі тегіс емес, қылқанды жиегімен + қыраумен).
+ * Көпқабатты Low-Poly шырша ярусын салу (жұмсақ, ұқыпты қылқанды жиегімен + қыраумен).
  */
 function buildPineTier({ radius, height, radialSegs, heightSegs, baseHex, topHex, seed }) {
   const geo = new THREE.ConeGeometry(radius, height, radialSegs, heightSegs, false);
@@ -271,13 +281,14 @@ function buildPineTier({ radius, height, radialSegs, heightSegs, baseHex, topHex
 
     if (dist > 0.05) {
       const angle = Math.atan2(z, x);
-      const lobe = Math.sin(angle * Math.floor(radialSegs / 2) + seed) * 0.085;
-      const jitter = (seededNoise(seed + i * 1.7) - 0.5) * 0.13;
+      // Үшбұрыштар өткір шығып кетпеуі үшін жұмсақ толқын
+      const lobe = Math.sin(angle * Math.floor(radialSegs / 2) + seed) * 0.045;
+      const jitter = (seededNoise(seed + i * 1.7) - 0.5) * 0.055;
       const scale = 1 + (lobe + jitter) * (1 - normY * 0.65);
       x *= scale;
       z *= scale;
       if (normY < 0.25) {
-        y -= (lobe * 0.42 + seededNoise(seed + i * 3.1) * 0.11) * (1 - normY);
+        y -= (lobe * 0.24 + seededNoise(seed + i * 3.1) * 0.06) * (1 - normY);
       }
       pos.setXYZ(i, x, y, z);
     }
@@ -508,10 +519,11 @@ function buildBaseAndGifts(useTallTree) {
 async function waitForKazakhFont() {
   if (!document.fonts) return;
   const loadPromise = Promise.allSettled([
-    document.fonts.load('700 50px "Noto Serif"', 'ҚӘҒҢҮҰӨҺІАБВ'),
+    document.fonts.load('700 24px "Manrope"', 'ҚӘҒҢҮҰӨҺІАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЭЮЯабвг'),
+    document.fonts.load('700 24px "Noto Serif"', 'ҚӘҒҢҮҰӨҺІАБВ'),
     document.fonts.ready,
   ]);
-  const timeoutPromise = new Promise((resolve) => setTimeout(resolve, 1400));
+  const timeoutPromise = new Promise((resolve) => setTimeout(resolve, 1600));
   await Promise.race([loadPromise, timeoutPromise]);
 }
 
@@ -522,7 +534,6 @@ export async function createTree3D({
   container,
   teachers,
   getCategory,
-  getInitials,
   onToggleTeacher,
   onFirstInteract,
   onWebGLError,
@@ -584,15 +595,15 @@ export async function createTree3D({
   function computeIdealDistance() {
     const aspect = camera.aspect;
     if (useTallTree) {
-      if (aspect < 0.6) return 19.6;   // Ұзын телефон (390×844)
-      if (aspect < 0.85) return 17.2;  // Портрет планшет/телефон
-      if (aspect < 1.2) return 15.6;   // Шаршыға жақын
-      return 15.0;                     // Компьютер (1440×900)
+      if (aspect < 0.6) return 20.2;   // Ұзын телефон (390×844)
+      if (aspect < 0.85) return 17.7;  // Портрет планшет/телефон
+      if (aspect < 1.2) return 16.0;   // Шаршыға жақын
+      return 15.4;                     // Компьютер (1440×900)
     }
-    if (aspect < 0.6) return 15.2;
-    if (aspect < 0.85) return 13.6;
-    if (aspect < 1.2) return 12.2;
-    return 11.8;
+    if (aspect < 0.6) return 15.6;
+    if (aspect < 0.85) return 14.0;
+    if (aspect < 1.2) return 12.6;
+    return 12.2;
   }
 
   function computeTargetY() {
@@ -637,24 +648,24 @@ export async function createTree3D({
   const treeGroup = new THREE.Group();
   scene.add(treeGroup);
 
-  // Динамикалық ярустар (33–40+ ұстазға 7 кең ярус, ≤25 болса 6 ярус)
+  // Динамикалық ярустар (тегісірек, ұқыпты low-poly қылқан сұлбасы)
   const tierDefs = useTallTree
     ? [
-        { y: 1.75, r: 3.05, h: 2.08, seg: 16, base: '#0a2f23', top: '#144938', seed: 1.1 },
-        { y: 2.75, r: 2.66, h: 1.94, seg: 15, base: '#0c3527', top: '#18523f', seed: 2.3 },
-        { y: 3.72, r: 2.26, h: 1.82, seg: 14, base: '#0f3d2d', top: '#1c5d47', seed: 3.6 },
-        { y: 4.63, r: 1.86, h: 1.70, seg: 13, base: '#124634', top: '#20684f', seed: 4.9 },
-        { y: 5.47, r: 1.46, h: 1.56, seg: 12, base: '#154f3b', top: '#247357', seed: 6.2 },
-        { y: 6.24, r: 1.07, h: 1.40, seg: 11, base: '#185842', top: '#297e5f', seed: 7.5 },
-        { y: 6.91, r: 0.72, h: 1.18, seg: 10, base: '#1b6149', top: '#2f8a68', seed: 8.8 },
+        { y: 1.75, r: 3.05, h: 2.08, seg: 18, base: '#0a2f23', top: '#144938', seed: 1.1 },
+        { y: 2.75, r: 2.66, h: 1.94, seg: 17, base: '#0c3527', top: '#18523f', seed: 2.3 },
+        { y: 3.72, r: 2.26, h: 1.82, seg: 16, base: '#0f3d2d', top: '#1c5d47', seed: 3.6 },
+        { y: 4.63, r: 1.86, h: 1.70, seg: 15, base: '#124634', top: '#20684f', seed: 4.9 },
+        { y: 5.47, r: 1.46, h: 1.56, seg: 14, base: '#154f3b', top: '#247357', seed: 6.2 },
+        { y: 6.24, r: 1.07, h: 1.40, seg: 13, base: '#185842', top: '#297e5f', seed: 7.5 },
+        { y: 6.91, r: 0.72, h: 1.18, seg: 12, base: '#1b6149', top: '#2f8a68', seed: 8.8 },
       ]
     : [
-        { y: 1.55, r: 2.52, h: 1.85, seg: 14, base: '#0a2f23', top: '#144938', seed: 1.1 },
-        { y: 2.45, r: 2.18, h: 1.72, seg: 13, base: '#0d3628', top: '#195440', seed: 2.4 },
-        { y: 3.32, r: 1.82, h: 1.62, seg: 12, base: '#103f2f', top: '#1d6048', seed: 3.7 },
-        { y: 4.12, r: 1.44, h: 1.50, seg: 12, base: '#134836', top: '#226c51', seed: 5.1 },
-        { y: 4.86, r: 1.06, h: 1.34, seg: 11, base: '#16513d', top: '#26775a', seed: 6.3 },
-        { y: 5.48, r: 0.70, h: 1.12, seg: 10, base: '#1a5b44', top: '#2b8262', seed: 7.9 },
+        { y: 1.55, r: 2.52, h: 1.85, seg: 16, base: '#0a2f23', top: '#144938', seed: 1.1 },
+        { y: 2.45, r: 2.18, h: 1.72, seg: 15, base: '#0d3628', top: '#195440', seed: 2.4 },
+        { y: 3.32, r: 1.82, h: 1.62, seg: 14, base: '#103f2f', top: '#1d6048', seed: 3.7 },
+        { y: 4.12, r: 1.44, h: 1.50, seg: 14, base: '#134836', top: '#226c51', seed: 5.1 },
+        { y: 4.86, r: 1.06, h: 1.34, seg: 13, base: '#16513d', top: '#26775a', seed: 6.3 },
+        { y: 5.48, r: 0.70, h: 1.12, seg: 12, base: '#1a5b44', top: '#2b8262', seed: 7.9 },
       ];
 
   const foliageMeshes = [];
@@ -690,8 +701,7 @@ export async function createTree3D({
   }
 
   /**
-   * Берілген биіктік (y) мен бұрыш (theta) бойынша шырша бұтағының
-   * нақты сыртқы радиусын Raycaster арқылы табады.
+   * Берілген (y, theta) нүктесінде бұтақ бетінің нақты радиусын 1 сәулемен табады (гирлянда үшін).
    */
   function raycastFoliageRadius(y, theta, fallbackR) {
     const dirIn = new THREE.Vector3(-Math.cos(theta), 0, -Math.sin(theta));
@@ -704,6 +714,43 @@ export async function createTree3D({
       return Math.hypot(hits[0].point.x, hits[0].point.z);
     }
     return fallbackR !== undefined ? fallbackR : coneFallbackRadiusAtY(y);
+  }
+
+  /**
+   * Шардың бүкіл габариті бойынша 9 сәуле (3 биіктік × 3 бұрыш) жіберіп,
+   * ең сыртқы бұтақ радиусын (maxHitRadius) табады — бірде-бір бұтақ шарды теспейді.
+   */
+  function raycastMaxFoliageRadius(y, angle, ballR, fallbackR) {
+    const estR = coneFallbackRadiusAtY(y);
+    const deltaA = Math.min(0.45, ballR / Math.max(0.55, estR));
+    const startDist = baseRadius + 2.5;
+    const ys = [y - ballR, y, y + ballR];
+    const angles = [angle - deltaA, angle, angle + deltaA];
+
+    let maxR = -1;
+    const dirIn = new THREE.Vector3();
+    const origin = new THREE.Vector3();
+
+    for (let yi = 0; yi < ys.length; yi += 1) {
+      const ry = ys[yi];
+      for (let ai = 0; ai < angles.length; ai += 1) {
+        const ra = angles[ai];
+        const ca = Math.cos(ra);
+        const sa = Math.sin(ra);
+        origin.set(ca * startDist, ry, sa * startDist);
+        dirIn.set(-ca, 0, -sa);
+        attachRaycaster.set(origin, dirIn);
+        attachRaycaster.far = startDist;
+        const hits = attachRaycaster.intersectObjects(foliageMeshes, false);
+        if (hits.length > 0) {
+          const hitR = Math.hypot(hits[0].point.x, hits[0].point.z);
+          if (hitR > maxR) maxR = hitR;
+        }
+      }
+    }
+
+    if (maxR > 0) return maxR;
+    return fallbackR !== undefined ? fallbackR : estR;
   }
 
   // Алтын 3D жұлдыз
@@ -829,209 +876,272 @@ export async function createTree3D({
   const sharedThreadMat = new THREE.MeshBasicMaterial({ color: 0xe6c87e });
   const upAxis = new THREE.Vector3(0, 1, 0);
 
-  // Ұстаздарды түстер бойынша араластырып, ярус шеңбері бойынша шахмат тәртібімен орналастыру
+  // Санат түстері араластырылған тізім + алтын бұрыш спиралі (Fibonacci cone)
   const orderedTeachers = interleaveTeachersByCategory(teachers);
-  const tierCounts = allocateCountsToTiers(orderedTeachers.length, tierDefs);
+  const totalCount = orderedTeachers.length;
+  const yTop = useTallTree ? 6.52 : 5.22;
+  const yBottom = useTallTree ? 1.28 : 1.15;
+  const minDist = BALL_RADIUS * 2.8;
+
+  const placements = orderedTeachers.map((teacher, i) => {
+    const t = Math.sqrt((i + 0.5) / Math.max(1, totalCount));
+    const jitterY = (seededNoise(i * 11.3 + 4.7) - 0.5) * 0.24; // ±0.12
+    const y = Math.min(yTop + 0.06, Math.max(yBottom - 0.06, yTop - t * (yTop - yBottom) + jitterY));
+    const jitterA = (seededNoise(i * 19.7 + 2.3) - 0.5) * 0.36; // ±0.18 rad
+    const angle = i * GOLDEN_ANGLE + jitterA;
+    const maxHitR = raycastMaxFoliageRadius(y, angle, BALL_RADIUS);
+    const ballR = maxHitR + BALL_RADIUS * 1.15;
+    return {
+      teacher,
+      index: i,
+      y,
+      angle,
+      maxHitR,
+      ballR,
+      pos: new THREE.Vector3(Math.cos(angle) * ballR, y, Math.sin(angle) * ballR),
+    };
+  });
+
+  // Көрші шарлар бір-біріне жабысып қалмауы үшін минималды дистанция релаксациясы
+  const deltaVec = new THREE.Vector3();
+  const minYClamp = yBottom - 0.08;
+  const maxYClamp = yTop + 0.08;
+  const maxRelaxIters = 18;
+
+  for (let iter = 0; iter < maxRelaxIters; iter += 1) {
+    let anyAdjusted = false;
+    const dirty = new Set();
+
+    for (let i = 0; i < placements.length; i += 1) {
+      const a = placements[i];
+      for (let j = i + 1; j < placements.length; j += 1) {
+        const b = placements[j];
+        deltaVec.subVectors(b.pos, a.pos);
+        const dist = deltaVec.length();
+        if (dist >= minDist) continue;
+
+        anyAdjusted = true;
+        const push = (minDist - dist) * 0.55 + 0.015;
+
+        // Бұрыш бойынша салыстырмалы айырмашылық ([-PI, PI])
+        let dA = Math.atan2(Math.sin(b.angle - a.angle), Math.cos(b.angle - a.angle));
+        if (Math.abs(dA) < 0.02) {
+          dA = (i + j) % 2 === 0 ? 1 : -1;
+        }
+        const avgR = Math.max(0.65, (a.ballR + b.ballR) * 0.5);
+        const aStep = Math.sign(dA) * (push * 0.88) / avgR;
+        a.angle -= aStep;
+        b.angle += aStep;
+
+        let dY = b.y - a.y;
+        if (Math.abs(dY) < 0.02) {
+          dY = (i % 2 === 0 ? -1 : 1);
+        }
+        const yStep = Math.sign(dY) * push * 0.42;
+        a.y = Math.min(maxYClamp, Math.max(minYClamp, a.y - yStep));
+        b.y = Math.min(maxYClamp, Math.max(minYClamp, b.y + yStep));
+
+        dirty.add(i);
+        dirty.add(j);
+      }
+    }
+
+    if (!anyAdjusted) break;
+
+    dirty.forEach((idx) => {
+      const p = placements[idx];
+      p.maxHitR = raycastMaxFoliageRadius(p.y, p.angle, BALL_RADIUS);
+      p.ballR = p.maxHitR + BALL_RADIUS * 1.15;
+      p.pos.set(Math.cos(p.angle) * p.ballR, p.y, Math.sin(p.angle) * p.ballR);
+    });
+  }
 
   const ornaments = [];
   const ornamentById = new Map();
   const hitMeshes = [];
 
-  let teacherCursor = 0;
-  // Жоғарыдан төмен немесе төменнен жоғары: ярустарды bottom -> top ретімен толтырамыз
-  for (let tierIdx = 0; tierIdx < tierDefs.length; tierIdx += 1) {
-    const countOnTier = tierCounts[tierIdx];
-    if (countOnTier <= 0) continue;
+  for (let idx = 0; idx < placements.length; idx += 1) {
+    const p = placements[idx];
+    const { teacher, angle, maxHitR } = p;
+    const ballWorldPos = p.pos.clone();
+    const cat = getCategory(teacher.category);
+    const shortLabel = formatShortName(teacher.name);
+    const outDir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)).normalize();
 
-    const tier = tierDefs[tierIdx];
-    const bottomRimY = tier.y - tier.h / 2;
-    const baseAngleOffset =
-      tierIdx * (Math.PI / countOnTier) +
-      (tierIdx % 2 === 0 ? 0.14 : -0.18);
+    const crownTopWorld = new THREE.Vector3(
+      ballWorldPos.x,
+      ballWorldPos.y + BALL_RADIUS + CROWN_HEIGHT * 0.85,
+      ballWorldPos.z
+    );
 
-    for (let k = 0; k < countOnTier && teacherCursor < orderedTeachers.length; k += 1) {
-      const teacher = orderedTeachers[teacherCursor];
-      teacherCursor += 1;
+    // Жіпті коронкадан жоғары-ішке қарай ең жақын бұтаққа кіргізіп бекіту (0.08 тереңдік)
+    const rayDirPrimary = new THREE.Vector3(
+      -Math.cos(angle) * 0.72,
+      0.69,
+      -Math.sin(angle) * 0.72
+    ).normalize();
+    attachRaycaster.set(crownTopWorld, rayDirPrimary);
+    attachRaycaster.far = 1.8;
+    let branchHits = attachRaycaster.intersectObjects(foliageMeshes, false);
+    let hitRayDir = rayDirPrimary;
 
-      const cat = getCategory(teacher.category);
-      const initials = getInitials(teacher.name);
-
-      const theta = baseAngleOffset + (k / countOnTier) * Math.PI * 2;
-      const outDir = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta)).normalize();
-
-      // Шарды ярустың төменгі салбырап тұрған бұтақ жиегіне Raycaster-мен дәл тірейміз
-      const jitterY = (seededNoise(teacherCursor * 7.13 + tierIdx * 3.7) - 0.5) * 0.12;
-      const ballY = bottomRimY + (tierIdx === 0 ? 0.28 : 0.16) + jitterY;
-      const fallbackR = tier.r * 0.94;
-      const hitR = raycastFoliageRadius(ballY, theta, fallbackR);
-      const ballR = hitR + BALL_RADIUS * 0.62;
-
-      const ballWorldPos = new THREE.Vector3(
-        Math.cos(theta) * ballR,
-        ballY,
-        Math.sin(theta) * ballR
-      );
-      const crownTopWorld = new THREE.Vector3(
-        ballWorldPos.x,
-        ballY + BALL_RADIUS + CROWN_HEIGHT * 0.85,
-        ballWorldPos.z
-      );
-
-      // Жіптің жоғарғы басын дәл үстіндегі/ішіндегі жасыл бұтаққа кіргізіп бекіту (0.07 тереңдік)
-      const rayDirUpIn = new THREE.Vector3(
-        -Math.cos(theta) * 0.55,
-        0.835,
-        -Math.sin(theta) * 0.55
+    if (branchHits.length === 0) {
+      const rayDirFallback = new THREE.Vector3(
+        -Math.cos(angle) * 0.86,
+        0.51,
+        -Math.sin(angle) * 0.86
       ).normalize();
-      attachRaycaster.set(crownTopWorld, rayDirUpIn);
-      attachRaycaster.far = 1.15;
-      const branchHits = attachRaycaster.intersectObjects(foliageMeshes, false);
-
-      let anchorWorld;
-      if (branchHits.length > 0) {
-        anchorWorld = branchHits[0].point.clone().addScaledVector(rayDirUpIn, 0.07);
-        if (anchorWorld.y < crownTopWorld.y + 0.08) {
-          anchorWorld.y = crownTopWorld.y + 0.08;
-        }
-      } else {
-        const innerR = Math.max(0.18, hitR - 0.1);
-        anchorWorld = new THREE.Vector3(
-          Math.cos(theta) * innerR,
-          crownTopWorld.y + 0.18,
-          Math.sin(theta) * innerR
-        );
-      }
-
-      // Сыртқы топ: тек Y осі бойынша бұрылады (шар ешқашан төңкерілмейді)
-      const anchorGroup = new THREE.Group();
-      anchorGroup.position.copy(anchorWorld);
-      anchorGroup.rotation.set(0, Math.atan2(outDir.x, outDir.z), 0);
-      anchorGroup.updateMatrixWorld(true);
-
-      // Коронканың локалды координатасы (жіп бұтақ ішінен дәл коронкаға барады)
-      const crownLocal = anchorGroup.worldToLocal(crownTopWorld.clone());
-      const ballLocal = new THREE.Vector3(
-        crownLocal.x,
-        crownLocal.y - CROWN_HEIGHT * 0.85 - BALL_RADIUS,
-        crownLocal.z
-      );
-
-      // Ішкі топ: тірек нүктесі бұтақ ішінде, маятник тек Z осімен тербеледі
-      const swayGroup = new THREE.Group();
-      anchorGroup.add(swayGroup);
-
-      // 1. Жіп (0,0,0 -> crownLocal, ауада үзіліп тұрмайды)
-      const threadLen = Math.max(0.08, crownLocal.length());
-      const threadDir = crownLocal.clone().normalize();
-      const thread = new THREE.Mesh(sharedUnitThreadGeo, sharedThreadMat);
-      thread.scale.set(1, threadLen, 1);
-      thread.position.copy(crownLocal).multiplyScalar(0.5);
-      thread.quaternion.setFromUnitVectors(upAxis, threadDir);
-      swayGroup.add(thread);
-
-      // 2. Алтын коронка-бекіткіш (жіптің дәл астында, шардың үстінде тік)
-      const cap = new THREE.Mesh(sharedCapGeo, sharedGoldMat);
-      cap.position.set(crownLocal.x, crownLocal.y - CROWN_HEIGHT * 0.48, crownLocal.z);
-      swayGroup.add(cap);
-      const rim = new THREE.Mesh(sharedRimGeo, sharedGoldMat);
-      rim.position.set(crownLocal.x, crownLocal.y - CROWN_HEIGHT * 0.86, crownLocal.z);
-      swayGroup.add(rim);
-
-      // 3. Шыны шар (коронканың дәл астында, инициалдар локалды +Z осіне тік сыртқа қарайды)
-      const tex = createBaubleTexture(initials, cat);
-      const ballMat = new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.22,
-        metalness: 0.34,
-        emissive: new THREE.Color(0x000000),
-        emissiveIntensity: 0,
-        transparent: true,
-        opacity: 1,
-      });
-      const ballMesh = new THREE.Mesh(sharedBallGeo, ballMat);
-      ballMesh.position.copy(ballLocal);
-      ballMesh.rotation.y = -Math.PI / 2;
-      swayGroup.add(ballMesh);
-
-      // Таңдалған шар айналасындағы алтын glow-ореол
-      const glowMat = new THREE.SpriteMaterial({
-        map: glowTexture,
-        color: 0xffd97d,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const glowSprite = new THREE.Sprite(glowMat);
-      glowSprite.position.copy(ballLocal);
-      const glowSize = BALL_RADIUS * 4.0;
-      glowSprite.scale.set(glowSize, glowSize, 1);
-      swayGroup.add(glowSprite);
-
-      // 1.45× көрінбейтін хитбокс (үлкен саусақпен оңай тию үшін)
-      const hitMesh = new THREE.Mesh(sharedHitGeo, sharedHitMat);
-      hitMesh.position.copy(ballLocal);
-      hitMesh.userData.teacherId = teacher.id;
-      swayGroup.add(hitMesh);
-      hitMeshes.push(hitMesh);
-
-      // Ақылды 2D белгі (CSS2DObject)
-      const labelEl = document.createElement('button');
-      labelEl.type = 'button';
-      labelEl.className = 'label-3d';
-      labelEl.setAttribute('data-teacher-id', teacher.id);
-      labelEl.innerHTML = `
-        <span class="label-3d__check" aria-hidden="true">✓</span>
-        <span class="label-3d__text">
-          <span class="label-3d__name">${escapeHtml(teacher.shortName)}</span>
-          <span class="label-3d__subject">${escapeHtml(teacher.subject)}</span>
-        </span>
-      `;
-      let lblDown = null;
-      labelEl.addEventListener('pointerdown', (ev) => {
-        lblDown = { x: ev.clientX, y: ev.clientY, t: performance.now() };
-      });
-      labelEl.addEventListener('pointerup', (ev) => {
-        if (!lblDown) return;
-        const dist = Math.hypot(ev.clientX - lblDown.x, ev.clientY - lblDown.y);
-        const dt = performance.now() - lblDown.t;
-        lblDown = null;
-        if (dist < 10 && dt < 350) {
-          ev.stopPropagation();
-          markInteracted();
-          if (typeof onToggleTeacher === 'function') onToggleTeacher(teacher.id);
-        }
-      });
-
-      const labelObj = new CSS2DObject(labelEl);
-      labelObj.position.set(ballLocal.x, ballLocal.y - BALL_RADIUS - 0.16, ballLocal.z + 0.08);
-      swayGroup.add(labelObj);
-
-      treeGroup.add(anchorGroup);
-
-      const record = {
-        teacher,
-        cat,
-        anchorGroup,
-        swayGroup,
-        ballMesh,
-        ballMat,
-        glowSprite,
-        glowMat,
-        labelEl,
-        labelObj,
-        outDir,
-        anchorPos: ballWorldPos,
-        selected: false,
-        filteredOut: false,
-        targetScale: 1,
-        currentScale: 1,
-        pulseTime: 0,
-        swayPhase: teacherCursor * 0.7,
-      };
-      ornaments.push(record);
-      ornamentById.set(teacher.id, record);
+      attachRaycaster.set(crownTopWorld, rayDirFallback);
+      attachRaycaster.far = 2.2;
+      branchHits = attachRaycaster.intersectObjects(foliageMeshes, false);
+      hitRayDir = rayDirFallback;
     }
+
+    let anchorWorld;
+    if (branchHits.length > 0) {
+      anchorWorld = branchHits[0].point.clone().addScaledVector(hitRayDir, 0.08);
+      if (anchorWorld.y < crownTopWorld.y + 0.08) {
+        anchorWorld.y = crownTopWorld.y + 0.08;
+      }
+    } else {
+      const innerR = Math.max(0.15, maxHitR - 0.08);
+      anchorWorld = new THREE.Vector3(
+        Math.cos(angle) * innerR,
+        crownTopWorld.y + 0.16,
+        Math.sin(angle) * innerR
+      );
+    }
+
+    // Сыртқы топ: тек Y осі бойынша бұрылады (шар ешқашан төңкерілмейді)
+    const anchorGroup = new THREE.Group();
+    anchorGroup.position.copy(anchorWorld);
+    anchorGroup.rotation.set(0, Math.atan2(outDir.x, outDir.z), 0);
+    anchorGroup.updateMatrixWorld(true);
+
+    // Коронканың локалды координатасы (жіп бұтақ ішінен дәл коронкаға барады)
+    const crownLocal = anchorGroup.worldToLocal(crownTopWorld.clone());
+    const ballLocal = new THREE.Vector3(
+      crownLocal.x,
+      crownLocal.y - CROWN_HEIGHT * 0.85 - BALL_RADIUS,
+      crownLocal.z
+    );
+
+    // Ішкі топ: тірек нүктесі бұтақ ішінде, маятник тек Z осімен тербеледі
+    const swayGroup = new THREE.Group();
+    anchorGroup.add(swayGroup);
+
+    // 1. Жіп (0,0,0 -> crownLocal, ауада үзіліп тұрмайды)
+    const threadLen = Math.max(0.08, crownLocal.length());
+    const threadDir = crownLocal.clone().normalize();
+    const thread = new THREE.Mesh(sharedUnitThreadGeo, sharedThreadMat);
+    thread.scale.set(1, threadLen, 1);
+    thread.position.copy(crownLocal).multiplyScalar(0.5);
+    thread.quaternion.setFromUnitVectors(upAxis, threadDir);
+    swayGroup.add(thread);
+
+    // 2. Алтын коронка-бекіткіш (жіптің дәл астында, шардың үстінде тік)
+    const cap = new THREE.Mesh(sharedCapGeo, sharedGoldMat);
+    cap.position.set(crownLocal.x, crownLocal.y - CROWN_HEIGHT * 0.48, crownLocal.z);
+    swayGroup.add(cap);
+    const rim = new THREE.Mesh(sharedRimGeo, sharedGoldMat);
+    rim.position.set(crownLocal.x, crownLocal.y - CROWN_HEIGHT * 0.86, crownLocal.z);
+    swayGroup.add(rim);
+
+    // 3. Шыны шар (коронканың дәл астында, «Имя Ф.» локалды +Z осіне тік сыртқа қарайды)
+    const tex = createBaubleTexture(teacher.name, cat);
+    const ballMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.22,
+      metalness: 0.34,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
+      transparent: true,
+      opacity: 1,
+    });
+    const ballMesh = new THREE.Mesh(sharedBallGeo, ballMat);
+    ballMesh.position.copy(ballLocal);
+    ballMesh.rotation.y = -Math.PI / 2;
+    swayGroup.add(ballMesh);
+
+    // Таңдалған шар айналасындағы алтын glow-ореол
+    const glowMat = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: 0xffd97d,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const glowSprite = new THREE.Sprite(glowMat);
+    glowSprite.position.copy(ballLocal);
+    const glowSize = BALL_RADIUS * 4.0;
+    glowSprite.scale.set(glowSize, glowSize, 1);
+    swayGroup.add(glowSprite);
+
+    // 1.45× көрінбейтін хитбокс (үлкен саусақпен оңай тию үшін)
+    const hitMesh = new THREE.Mesh(sharedHitGeo, sharedHitMat);
+    hitMesh.position.copy(ballLocal);
+    hitMesh.userData.teacherId = teacher.id;
+    swayGroup.add(hitMesh);
+    hitMeshes.push(hitMesh);
+
+    // Ақылды 2D белгі (CSS2DObject) — «Имя Ф.» + пән
+    const labelEl = document.createElement('button');
+    labelEl.type = 'button';
+    labelEl.className = 'label-3d';
+    labelEl.setAttribute('data-teacher-id', teacher.id);
+    labelEl.innerHTML = `
+      <span class="label-3d__check" aria-hidden="true">✓</span>
+      <span class="label-3d__text">
+        <span class="label-3d__name">${escapeHtml(shortLabel)}</span>
+        <span class="label-3d__subject">${escapeHtml(teacher.subject)}</span>
+      </span>
+    `;
+    let lblDown = null;
+    labelEl.addEventListener('pointerdown', (ev) => {
+      lblDown = { x: ev.clientX, y: ev.clientY, t: performance.now() };
+    });
+    labelEl.addEventListener('pointerup', (ev) => {
+      if (!lblDown) return;
+      const dist = Math.hypot(ev.clientX - lblDown.x, ev.clientY - lblDown.y);
+      const dt = performance.now() - lblDown.t;
+      lblDown = null;
+      if (dist < 10 && dt < 350) {
+        ev.stopPropagation();
+        markInteracted();
+        if (typeof onToggleTeacher === 'function') onToggleTeacher(teacher.id);
+      }
+    });
+
+    const labelObj = new CSS2DObject(labelEl);
+    labelObj.position.set(ballLocal.x, ballLocal.y - BALL_RADIUS - 0.16, ballLocal.z + 0.08);
+    swayGroup.add(labelObj);
+
+    treeGroup.add(anchorGroup);
+
+    const record = {
+      teacher,
+      cat,
+      shortLabel,
+      anchorGroup,
+      swayGroup,
+      ballMesh,
+      ballMat,
+      glowSprite,
+      glowMat,
+      labelEl,
+      labelObj,
+      outDir,
+      anchorPos: ballWorldPos,
+      selected: false,
+      filteredOut: false,
+      targetScale: 1,
+      currentScale: 1,
+      pulseTime: 0,
+      swayPhase: (idx + 1) * 0.7,
+    };
+    ornaments.push(record);
+    ornamentById.set(teacher.id, record);
   }
 
   // Сұрыптау, кідірту және анимация күйі
@@ -1271,7 +1381,7 @@ export async function createTree3D({
       const hasCat = category && category !== 'all';
       ornaments.forEach((o) => {
         const matchCat = !hasCat || o.teacher.category === category;
-        const hay = `${o.teacher.name} ${o.teacher.shortName} ${o.teacher.subject} ${o.cat.label}`.toLowerCase();
+        const hay = `${o.teacher.name} ${o.teacher.shortName} ${o.shortLabel} ${o.teacher.subject} ${o.cat.label}`.toLowerCase();
         const matchQ = !q || hay.includes(q);
         o.filteredOut = !(matchCat && matchQ);
       });

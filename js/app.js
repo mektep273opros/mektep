@@ -13,7 +13,7 @@ import {
   TEACHERS,
   getCategoryById,
   getTeacherById,
-} from './teachers.js?v=3d3';
+} from './teachers.js?v=3d4';
 import {
   DEMO_MODE,
   getTotalVoters,
@@ -23,7 +23,7 @@ import {
   submitVote,
 } from './firebase-config.js';
 import { soundFX } from './snow-and-audio.js';
-import { createTree3D } from './tree3d.js?v=3d3';
+import { createTree3D, formatShortName } from './tree3d.js?v=3d4';
 
 const MAX_SELECTIONS = 5;
 const MAX_COMMENT_LEN = 300;
@@ -296,7 +296,8 @@ function renderCategoryChips(targetEl, activeCat) {
 function teacherMatchesQuery(teacher, q) {
   if (!q) return true;
   const cat = getCategoryById(teacher.category);
-  const haystack = `${teacher.name} ${teacher.shortName} ${teacher.subject} ${cat.label}`.toLowerCase();
+  const displayShort = formatShortName(teacher.name);
+  const haystack = `${teacher.name} ${teacher.shortName} ${displayShort} ${teacher.subject} ${cat.label}`.toLowerCase();
   return haystack.includes(q);
 }
 
@@ -360,7 +361,7 @@ function syncSelectionUI() {
               class="selected-chip__focus"
               data-focus-chip="${escapeHtml(t.id)}"
               title="Шыршадан көрсету"
-            >${escapeHtml(t.shortName)}</button>
+            >${escapeHtml(formatShortName(t.name))}</button>
             <button
               type="button"
               class="selected-chip__remove"
