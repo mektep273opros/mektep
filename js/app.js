@@ -2,7 +2,7 @@
  * НЕГІЗГІ ДАУЫС БЕРУ БЕТІ — 3D THREE.JS (index.html)
  * ---------------------------------------------------
  * - Барлық бизнес-логика сақталған: Firebase, DEMO_MODE, FingerprintJS,
- *   1–5 ұстаз лимиті, антимат-сүзгі, номинациялар, пікірлер, конфетти.
+ *   дәл 5 ұстаз лимиті, антимат-сүзгі, номинациялар, пікірлер, конфетти.
  * - 3D сахна js/tree3d.js модуліне шығарылған.
  * - «Тізім» Bottom Sheet 3D шыршамен толық сәйкестендірілген.
  */
@@ -21,11 +21,12 @@ import {
   hasFingerprintVoted,
   resetDemoVoter,
   submitVote,
-} from './firebase-config.js?v=3d7';
+} from './firebase-config.js?v=3d8';
 import { soundFX } from './snow-and-audio.js?v=3d5';
 import { createTree3D, formatShortName } from './tree3d.js?v=3d4';
 
 const MAX_SELECTIONS = 5;
+const REQUIRED_SELECTIONS = 5;
 const MAX_COMMENT_LEN = 300;
 const IS_PREVIEW = new URLSearchParams(window.location.search).get('preview') === '1';
 const IS_LOCALHOST = ['localhost', '127.0.0.1'].includes(window.location.hostname);
@@ -357,7 +358,7 @@ function syncViewOnlyUI() {
   if (el.heroSubtitle) {
     el.heroSubtitle.textContent = isViewOnly
       ? 'Сіз дауыс беріп қойдыңыз — шыршаны айналдырып қарай аласыз (қайта дауыс беру жабық)'
-      : '1-ден 5-ке дейін таңдап, жаңа жылдық тілегіңді қалдыр — дауыс беру толықтай жасырын';
+      : 'Дәл 5 ұстазды таңдап, жаңа жылдық тілегіңді қалдыр — дауыс беру толықтай жасырын';
   }
   if (el.sheetSubtitle) el.sheetSubtitle.hidden = isViewOnly;
   if (el.sheetSubtitleViewOnly) el.sheetSubtitleViewOnly.hidden = !isViewOnly;
@@ -444,6 +445,9 @@ function toggleTeacherSelection(teacherId) {
       navigator.vibrate(15);
     }
     if (tree3d) tree3d.pulseTeacher(teacherId);
+    if (state.selectedIds.length === REQUIRED_SELECTIONS) {
+      showToast('5/5 таңдалды! Енді «Дауыс беру» батырмасын басыңыз', 'info');
+    }
   }
 
   syncSelectionUI();
@@ -455,12 +459,19 @@ function syncSelectionUI() {
   }
 
   const count = state.selectedIds.length;
+  const remaining = Math.max(0, REQUIRED_SELECTIONS - count);
   el.selectedCount.textContent = count;
   el.sheetSelectedCount.textContent = count;
-  el.openVoteModal.disabled = count === 0;
+  el.openVoteModal.disabled = count !== REQUIRED_SELECTIONS;
+  el.openVoteModal.textContent =
+    count === REQUIRED_SELECTIONS
+      ? '🎁 Дауыс беру'
+      : count === 0
+        ? '5 ұстаз таңдаңыз'
+        : `Тағы ${remaining} таңдаңыз`;
 
   if (count === 0) {
-    el.selectionChips.innerHTML = '<span class="selection-chips__hint">1–5 ұстазды таңдаңыз</span>';
+    el.selectionChips.innerHTML = '<span class="selection-chips__hint">Дәл 5 ұстазды таңдаңыз</span>';
   } else {
     el.selectionChips.innerHTML = state.selectedIds
       .map((id) => {
@@ -596,7 +607,7 @@ function focusTeacherInScene(teacherId) {
  * ============================================================================ */
 
 function openModal() {
-  if (state.alreadyVoted || state.selectedIds.length === 0) return;
+  if (state.alreadyVoted || state.selectedIds.length !== REQUIRED_SELECTIONS) return;
 
   el.modalError.hidden = true;
   el.modalError.textContent = '';
@@ -734,6 +745,12 @@ async function handleVoteSubmit(e) {
 
   if (IS_PREVIEW) {
     showToast('Алдын ала қарау режимі: дауыс жіберілмейді', 'info');
+    return;
+  }
+
+  if (state.selectedIds.length !== REQUIRED_SELECTIONS) {
+    el.modalError.textContent = `Дәл ${REQUIRED_SELECTIONS} ұстаз таңдау керек.`;
+    el.modalError.hidden = false;
     return;
   }
 

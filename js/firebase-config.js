@@ -322,11 +322,11 @@ export async function hasFingerprintVoted(visitorId) {
 }
 
 /**
- * Жасырын дауыс жіберу (1–5 ұстаз).
+ * Жасырын дауыс жіберу (дәл 5 ұстаз).
  */
 export async function submitVote({ visitorId, selections }) {
-  if (!Array.isArray(selections) || selections.length < 1 || selections.length > 5) {
-    throw new Error('1-ден 5-ке дейін ұстаз таңдау керек.');
+  if (!Array.isArray(selections) || selections.length !== 5) {
+    throw new Error('Дәл 5 ұстаз таңдау керек.');
   }
 
   const sanitizedSelections = selections.map((s) => ({
