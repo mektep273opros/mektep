@@ -13,7 +13,7 @@ import {
   TEACHERS,
   getCategoryById,
   getTeacherById,
-} from './teachers.js';
+} from './teachers.js?v=3d3';
 import {
   DEMO_MODE,
   getTotalVoters,
@@ -23,7 +23,7 @@ import {
   submitVote,
 } from './firebase-config.js';
 import { soundFX } from './snow-and-audio.js';
-import { createTree3D } from './tree3d.js?v=3d2';
+import { createTree3D } from './tree3d.js?v=3d3';
 
 const MAX_SELECTIONS = 5;
 const MAX_COMMENT_LEN = 300;
