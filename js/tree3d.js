@@ -5,7 +5,7 @@
  * - UnrealBloomPass / EffectComposer ЖОҚ — жеңіл THREE.Sprite glow қолданылады
  * - Ұстаздар санына қарай (33–40+) динамикалық 7 ярусты үлкейтілген шырша
  * - Ортақ геометриялар мен текстуралар
- * - 9 сәулелі Raycaster арқылы шырша сыртына таза қойылған шыны шарлар мен жіптер
+ * - 9 сәулелі Raycaster арқылы шырша сыртына таза қойылған шыны шарлар мен алтын ілмектер
  * - Спиральді алтын бұрыш (Golden Angle / Fibonacci cone) + дистанция релаксациясы
  * - «Имя Ф.» форматы: шар бетінде (Manrope + Noto Serif) және 2D белгіде
  * - Санат түстерінің қатар жиналып қалмауы (greedy interleaving)
@@ -867,14 +867,13 @@ export async function createTree3D({
   const sharedHitMat = new THREE.MeshBasicMaterial({ visible: false });
   const sharedCapGeo = new THREE.CylinderGeometry(BALL_RADIUS * 0.28, BALL_RADIUS * 0.34, CROWN_HEIGHT, 10);
   const sharedRimGeo = new THREE.CylinderGeometry(BALL_RADIUS * 0.37, BALL_RADIUS * 0.37, CROWN_HEIGHT * 0.26, 10);
-  const sharedUnitThreadGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 1, 4);
+  const LOOP_RADIUS = 0.06;
+  const sharedLoopGeo = new THREE.TorusGeometry(LOOP_RADIUS, 0.015, 8, 18);
   const sharedGoldMat = new THREE.MeshStandardMaterial({
     color: 0xefd080,
     roughness: 0.28,
     metalness: 0.85,
   });
-  const sharedThreadMat = new THREE.MeshBasicMaterial({ color: 0xe6c87e });
-  const upAxis = new THREE.Vector3(0, 1, 0);
 
   // Санат түстері араластырылған тізім + алтын бұрыш спиралі (Fibonacci cone)
   const orderedTeachers = interleaveTeachersByCategory(teachers);
@@ -890,7 +889,7 @@ export async function createTree3D({
     const jitterA = (seededNoise(i * 19.7 + 2.3) - 0.5) * 0.36; // ±0.18 rad
     const angle = i * GOLDEN_ANGLE + jitterA;
     const maxHitR = raycastMaxFoliageRadius(y, angle, BALL_RADIUS);
-    const ballR = maxHitR + BALL_RADIUS * 1.15;
+    const ballR = maxHitR + BALL_RADIUS * 0.85;
     return {
       teacher,
       index: i,
@@ -951,7 +950,7 @@ export async function createTree3D({
     dirty.forEach((idx) => {
       const p = placements[idx];
       p.maxHitR = raycastMaxFoliageRadius(p.y, p.angle, BALL_RADIUS);
-      p.ballR = p.maxHitR + BALL_RADIUS * 1.15;
+      p.ballR = p.maxHitR + BALL_RADIUS * 0.85;
       p.pos.set(Math.cos(p.angle) * p.ballR, p.y, Math.sin(p.angle) * p.ballR);
     });
   }
@@ -962,7 +961,7 @@ export async function createTree3D({
 
   for (let idx = 0; idx < placements.length; idx += 1) {
     const p = placements[idx];
-    const { teacher, angle, maxHitR } = p;
+    const { teacher, angle } = p;
     const ballWorldPos = p.pos.clone();
     const cat = getCategory(teacher.category);
     const shortLabel = formatShortName(teacher.name);
@@ -974,43 +973,11 @@ export async function createTree3D({
       ballWorldPos.z
     );
 
-    // Жіпті коронкадан жоғары-ішке қарай ең жақын бұтаққа кіргізіп бекіту (0.08 тереңдік)
-    const rayDirPrimary = new THREE.Vector3(
-      -Math.cos(angle) * 0.72,
-      0.69,
-      -Math.sin(angle) * 0.72
-    ).normalize();
-    attachRaycaster.set(crownTopWorld, rayDirPrimary);
-    attachRaycaster.far = 1.8;
-    let branchHits = attachRaycaster.intersectObjects(foliageMeshes, false);
-    let hitRayDir = rayDirPrimary;
-
-    if (branchHits.length === 0) {
-      const rayDirFallback = new THREE.Vector3(
-        -Math.cos(angle) * 0.86,
-        0.51,
-        -Math.sin(angle) * 0.86
-      ).normalize();
-      attachRaycaster.set(crownTopWorld, rayDirFallback);
-      attachRaycaster.far = 2.2;
-      branchHits = attachRaycaster.intersectObjects(foliageMeshes, false);
-      hitRayDir = rayDirFallback;
-    }
-
-    let anchorWorld;
-    if (branchHits.length > 0) {
-      anchorWorld = branchHits[0].point.clone().addScaledVector(hitRayDir, 0.08);
-      if (anchorWorld.y < crownTopWorld.y + 0.08) {
-        anchorWorld.y = crownTopWorld.y + 0.08;
-      }
-    } else {
-      const innerR = Math.max(0.15, maxHitR - 0.08);
-      anchorWorld = new THREE.Vector3(
-        Math.cos(angle) * innerR,
-        crownTopWorld.y + 0.16,
-        Math.sin(angle) * innerR
-      );
-    }
+    const anchorWorld = new THREE.Vector3(
+      ballWorldPos.x,
+      crownTopWorld.y + 0.08,
+      ballWorldPos.z
+    );
 
     // Сыртқы топ: тек Y осі бойынша бұрылады (шар ешқашан төңкерілмейді)
     const anchorGroup = new THREE.Group();
@@ -1030,14 +997,10 @@ export async function createTree3D({
     const swayGroup = new THREE.Group();
     anchorGroup.add(swayGroup);
 
-    // 1. Жіп (0,0,0 -> crownLocal, ауада үзіліп тұрмайды)
-    const threadLen = Math.max(0.08, crownLocal.length());
-    const threadDir = crownLocal.clone().normalize();
-    const thread = new THREE.Mesh(sharedUnitThreadGeo, sharedThreadMat);
-    thread.scale.set(1, threadLen, 1);
-    thread.position.copy(crownLocal).multiplyScalar(0.5);
-    thread.quaternion.setFromUnitVectors(upAxis, threadDir);
-    swayGroup.add(thread);
+    // 1. Алтын ілмек-сақина (коронканың дәл үстінде, ұзын жіпсіз)
+    const loop = new THREE.Mesh(sharedLoopGeo, sharedGoldMat);
+    loop.position.set(crownLocal.x, crownLocal.y + 0.005, crownLocal.z);
+    swayGroup.add(loop);
 
     // 2. Алтын коронка-бекіткіш (жіптің дәл астында, шардың үстінде тік)
     const cap = new THREE.Mesh(sharedCapGeo, sharedGoldMat);
