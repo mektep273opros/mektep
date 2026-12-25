@@ -1,0 +1,857 @@
+/* ============================================================================
+   ӘКІМШІЛІК ПАНЕЛІ — РЕДАКЦИЯЛЫҚ СТИЛЬ
+   ============================================================================ */
+
+:root {
+  --bg-deep: #09120f;
+  --bg-mid: #0f1e19;
+  --panel-bg: #10201a;
+  --panel-border: rgba(244, 239, 228, 0.12);
+  --ivory: #f4efe4;
+  --ivory-muted: rgba(244, 239, 228, 0.68);
+  --ivory-dim: rgba(244, 239, 228, 0.46);
+  --brass: #d6b36a;
+  --brass-light: #edd39c;
+  --brass-line: rgba(214, 179, 106, 0.28);
+  --danger: #a83c48;
+  --success: #246b53;
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'Golos Text', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-body);
+  color: var(--ivory);
+  background: linear-gradient(180deg, #0b1612 0%, #0f1d18 55%, #08110e 100%);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.28);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  padding: 10px 16px;
+  background: var(--brass);
+  color: #161107;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* Батырмалар */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 0.16s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn--full {
+  width: 100%;
+  height: 42px;
+}
+
+.btn--primary {
+  background: linear-gradient(135deg, #e5c682 0%, #c69f52 100%);
+  color: #161108;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f0d79e 0%, #d4ae60 100%);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--ivory);
+  border: 1px solid var(--panel-border);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  border-color: var(--brass-line);
+  background: rgba(244, 239, 228, 0.04);
+}
+
+.btn--danger {
+  background: transparent;
+  color: #e6aeb5;
+  border: 1px solid rgba(168, 60, 72, 0.48);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: rgba(168, 60, 72, 0.22);
+}
+
+.btn--demo {
+  background: rgba(214, 179, 106, 0.14);
+  color: var(--brass-light);
+  border: 1px dashed var(--brass-line);
+}
+
+.btn--demo:hover:not(:disabled) {
+  background: rgba(214, 179, 106, 0.22);
+}
+
+/* ============================================================================
+   КІРУ ЭКРАНЫ
+   ============================================================================ */
+
+.login-screen {
+  min-height: calc(100vh - 44px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 28px;
+  border-radius: 18px;
+  border: 1px solid var(--brass-line);
+  background: var(--panel-bg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+}
+
+.login-card__kicker {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass);
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.login-card__title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ivory);
+}
+
+.login-card__subtitle {
+  margin: 0 0 24px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ivory-muted);
+  text-align: center;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.form-group label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ivory-muted);
+}
+
+.form-group input,
+.control {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: rgba(7, 15, 12, 0.72);
+  color: var(--ivory);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.form-group input:focus,
+.control:focus {
+  border-color: var(--brass);
+}
+
+.control option {
+  background: #0d1c17;
+  color: var(--ivory);
+}
+
+.login-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(168, 60, 72, 0.55);
+  background: rgba(168, 60, 72, 0.18);
+  color: #f0c2c7;
+  font-size: 13px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  font-size: 11.5px;
+  color: var(--ivory-dim);
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--panel-border);
+}
+
+.login-card__footer {
+  margin-top: 22px;
+  text-align: center;
+}
+
+.back-link {
+  color: var(--ivory-muted);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.back-link:hover {
+  color: var(--brass-light);
+}
+
+/* ============================================================================
+   БАҚЫЛАУ ТАҚТАСЫ
+   ============================================================================ */
+
+.admin-header {
+  border-bottom: 1px solid var(--panel-border);
+  background: rgba(9, 18, 15, 0.88);
+}
+
+.admin-header__inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-brand__mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--brass-line);
+  background: rgba(214, 179, 106, 0.08);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.admin-brand__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.admin-brand__meta {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ivory-muted);
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dashboard-main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 22px 16px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* KPI */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(1, 1fr);
+  gap: 12px;
+}
+
+.kpi-card {
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+}
+
+.kpi-card--accent {
+  border-color: var(--brass-line);
+  background: linear-gradient(155deg, rgba(44, 38, 22, 0.48), #10201a);
+}
+
+.kpi-card__label {
+  font-size: 12px;
+  color: var(--ivory-muted);
+  margin-bottom: 6px;
+}
+
+.kpi-card__value {
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 600;
+  color: var(--ivory);
+  line-height: 1.05;
+}
+
+.kpi-card__value--sm {
+  font-size: 24px;
+  color: var(--brass-light);
+}
+
+.kpi-card__hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ivory-dim);
+}
+
+/* Панельдер */
+.panel {
+  padding: 22px;
+  border-radius: 16px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+}
+
+.panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.panel__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ivory);
+}
+
+.panel__subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ivory-muted);
+  line-height: 1.45;
+}
+
+.badge-count {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-line);
+  color: var(--brass-light);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Диаграмма */
+.chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.chart-container {
+  position: relative;
+  width: 100%;
+  min-width: 300px;
+  height: 760px;
+}
+
+/* Кесте */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.nom-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 540px;
+}
+
+.nom-table th,
+.nom-table td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid rgba(244, 239, 228, 0.08);
+  font-size: 13.5px;
+}
+
+.nom-table th {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ivory-dim);
+}
+
+.nom-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.text-right {
+  text-align: right !important;
+}
+
+.nom-count-badge {
+  display: inline-block;
+  min-width: 32px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-line);
+  background: rgba(214, 179, 106, 0.12);
+  color: var(--brass-light);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Сүзгілер және пікірлер */
+.filters-bar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.comment-item {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--panel-border);
+  background: rgba(7, 15, 12, 0.56);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.comment-item.is-hidden {
+  opacity: 0.56;
+  border-style: dashed;
+  border-color: rgba(168, 60, 72, 0.5);
+  background: rgba(34, 16, 18, 0.35);
+}
+
+.comment-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comment-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.comment-teacher {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ivory);
+}
+
+.comment-subject {
+  font-size: 12px;
+  color: var(--ivory-muted);
+}
+
+.comment-nom-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-line);
+  color: var(--brass-light);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.comment-hidden-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(168, 60, 72, 0.26);
+  color: #f0c2c7;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.comment-date {
+  font-size: 11.5px;
+  color: var(--ivory-dim);
+}
+
+.comment-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ivory);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comment-item__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-mod {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border);
+  background: transparent;
+  color: var(--ivory-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-mod:hover {
+  border-color: var(--brass-line);
+  color: var(--ivory);
+}
+
+.btn-mod--show {
+  border-color: rgba(36, 107, 83, 0.7);
+  background: rgba(36, 107, 83, 0.24);
+  color: #a9dec7;
+}
+
+.empty-state {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--ivory-dim);
+  font-size: 13.5px;
+  border-radius: 12px;
+  border: 1px dashed var(--panel-border);
+}
+
+/* ============================================================================
+   ЖАҢА ЖЫЛДЫҚ PNG АШЫҚХАТ
+   ============================================================================ */
+
+.postcard-studio {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.postcard-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.postcard-comments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ivory-muted);
+}
+
+.postcard-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.pc-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: rgba(7, 15, 12, 0.6);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.pc-check-item input[type="checkbox"] {
+  margin-top: 3px;
+  width: 15px;
+  height: 15px;
+  accent-color: #c69f52;
+  flex-shrink: 0;
+}
+
+.postcard-preview-shell {
+  width: 100%;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+/* Ашықхат html2canvas үшін backdrop-filter және background-clip:text қолданбай жасалған */
+.postcard-export {
+  width: 600px;
+  min-width: 600px;
+  padding: 20px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #10241d 0%, #0a1712 58%, #0d1f19 100%);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.52);
+  color: #f4efe4;
+}
+
+.postcard-export__border {
+  border: 1.5px solid #c9a65d;
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.postcard-export__inner-border {
+  border: 1px solid rgba(214, 179, 106, 0.35);
+  border-radius: 8px;
+  padding: 32px 32px 26px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 0%, rgba(214, 179, 106, 0.1), transparent 55%);
+}
+
+.postcard-export__top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.postcard-export__line {
+  width: 44px;
+  height: 1px;
+  background: rgba(214, 179, 106, 0.55);
+}
+
+.postcard-export__tag {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #e6cb8e;
+}
+
+.postcard-export__ornament {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: #f7ebd0;
+  background: radial-gradient(circle at 32% 28%, #2d5a87 0%, #132a42 100%);
+  border: 2px solid #d6b36a;
+}
+
+.postcard-export__for {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 21px;
+  color: #e6cb8e;
+  margin-bottom: 4px;
+}
+
+.postcard-export__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #f4efe4;
+}
+
+.postcard-export__subject {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #b7c4bc;
+}
+
+.postcard-export__nomination {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid #d6b36a;
+  background: rgba(214, 179, 106, 0.14);
+  color: #f1dfb5;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.postcard-export__quotes {
+  margin: 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.postcard-quote {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: rgba(244, 239, 228, 0.05);
+  border-left: 2px solid #d6b36a;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #f4efe4;
+}
+
+.postcard-export__footer {
+  padding-top: 18px;
+  border-top: 1px solid rgba(214, 179, 106, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.postcard-export__script {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 20px;
+  color: #e6cb8e;
+}
+
+.postcard-export__meta {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 228, 0.55);
+}
+
+/* Toast */
+.admin-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 90;
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: #10201a;
+  border: 1px solid var(--brass-line);
+  color: var(--ivory);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+/* Адаптив */
+@media (min-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .filters-bar {
+    grid-template-columns: 1fr 1.4fr 1fr;
+  }
+
+  .panel__header {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}
+
+@media (min-width: 960px) {
+  .admin-header__inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .postcard-studio {
+    grid-template-columns: 350px 1fr;
+  }
+}
+
+@media (max-width: 639px) {
+  .postcard-preview-shell {
+    justify-content: flex-start;
+  }
+}

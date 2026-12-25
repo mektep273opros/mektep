@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Голоса учеников:
+    // - создавать может любой (с проверкой, что выбрано от 1 до 5 учителей)
+    // - читать, редактировать (скрывать/показывать комментарии) и удалять — ТОЛЬКО админ
+    match /votes/{voteId} {
+      allow create: if request.resource.data.keys().hasAll(['createdAt', 'selections'])
+                    && request.resource.data.selections is list
+                    && request.resource.data.selections.size() >= 1
+                    && request.resource.data.selections.size() <= 5;
+      allow read, update, delete: if request.auth != null;
+    }
+
+    // Хэши устройств (защита от повторного голосования без блокировки школьного Wi-Fi):
+    // - get разрешен (чтобы клиент проверил только СВОЙ visitorId)
+    // - create разрешен один раз для нового visitorId
+    // - list, update, delete запрещены для обычных пользователей
+    match /fingerprints/{visitorId} {
+      allow get: if true;
+      allow create: if !exists(/databases/$(database)/documents/fingerprints/$(visitorId))
+                    && request.resource.data.keys().hasOnly(['votedAt']);
+      allow list, update, delete: if request.auth != null;
+    }
+
+    // Общая статистика (только счетчик проголосовавших, без рейтинга):
+    // - read разрешен всем
+    // - update разрешен всем, но СТРОГО как инкремент +1
+    match /meta/stats {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['totalVoters'])
+                    && request.resource.data.totalVoters == 1;
+      allow update: if request.resource.data.keys().hasOnly(['totalVoters'])
+                    && request.resource.data.totalVoters is int
+                    && resource.data.totalVoters is int
+                    && request.resource.data.totalVoters == resource.data.totalVoters + 1;
+      allow delete: if false;
+    }
+
+    // Запрет доступа ко всем остальным коллекциям по умолчанию
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

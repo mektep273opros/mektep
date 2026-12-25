@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Әкімшілік панелі — Жаңа жылдық дауыс беру</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1814'/%3E%3Cpath d='M32 10 L36 26 L52 32 L36 38 L32 54 L28 38 L12 32 L28 26 Z' fill='%23d6b36a'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Golos+Text:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/admin.css" />
+
+  <!-- Chart.js (ұстаздар рейтинг диаграммасы) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <!-- html2canvas (ұстазға арналған PNG ашықхат) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+</head>
+<body>
+  <!-- DEMO MODE жолағы -->
+  <div class="demo-banner" id="demo-banner" hidden>
+    <strong>DEMO MODE қосулы:</strong> браузердегі (localStorage) үлгі деректер көрсетілуде.
+    Нақты дерекқорды қосу үшін <code>js/firebase-config.js</code> файлына Firebase кілттерін енгізіңіз.
+  </div>
+
+  <!-- Кіру экраны -->
+  <main class="login-screen" id="login-view">
+    <div class="login-card">
+      <div class="login-card__kicker">Жабық бөлім</div>
+      <h1 class="login-card__title">Әкімшілік панелі</h1>
+      <p class="login-card__subtitle">
+        Жаңа жылдық дауыс беру нәтижелері мен оқушылардың пікірлері тек ұйымдастырушыларға қолжетімді.
+      </p>
+
+      <form id="login-form" class="login-form" novalidate>
+        <div class="form-group">
+          <label for="admin-email">Әкімші электрондық поштасы</label>
+          <input
+            type="email"
+            id="admin-email"
+            name="email"
+            placeholder="admin@school.kz"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="admin-password">Құпиясөз</label>
+          <input
+            type="password"
+            id="admin-password"
+            name="password"
+            placeholder="Құпиясөзді енгізіңіз"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+
+        <div class="login-error" id="login-error" role="alert" hidden></div>
+
+        <button type="submit" id="login-submit-btn" class="btn btn--primary btn--full">
+          Кіру
+        </button>
+      </form>
+
+      <div class="demo-login-box" id="demo-login-box" hidden>
+        <div class="divider"><span>немесе алдын ала қарау</span></div>
+        <button type="button" id="demo-login-btn" class="btn btn--demo btn--full">
+          Демо-режимге кіру
+        </button>
+      </div>
+
+      <div class="login-card__footer">
+        <a href="./index.html" class="back-link">← Басты шыршаға оралу</a>
+      </div>
+    </div>
+  </main>
+
+  <!-- Әкімші бақылау тақтасы -->
+  <div class="dashboard" id="dashboard-view" hidden>
+    <header class="admin-header">
+      <div class="admin-header__inner">
+        <div class="admin-brand">
+          <span class="admin-brand__mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
+              <path d="M32 6 L36 26 L56 32 L36 38 L32 58 L28 38 L8 32 L28 26 Z" fill="#d6b36a" />
+            </svg>
+          </span>
+          <div>
+            <h1 class="admin-brand__title">Ұйымдастырушы панелі</h1>
+            <p class="admin-brand__meta" id="admin-user-email">—</p>
+          </div>
+        </div>
+
+        <div class="admin-actions">
+          <a href="./index.html" class="btn btn--ghost">← Басты бет</a>
+          <button type="button" id="refresh-btn" class="btn btn--ghost">Жаңарту</button>
+          <button type="button" id="export-csv-btn" class="btn btn--primary">CSV жүктеу (Excel)</button>
+          <button type="button" id="logout-btn" class="btn btn--danger">Шығу</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="dashboard-main">
+      <!-- KPI карталары -->
+      <section class="kpi-grid" aria-label="Негізгі көрсеткіштер">
+        <article class="kpi-card">
+          <div class="kpi-card__label">Дауыс бергендер</div>
+          <div class="kpi-card__value" id="kpi-voters">0</div>
+          <div class="kpi-card__hint">бірегей құрылғы</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-card__label">Берілген жалпы дауыс</div>
+          <div class="kpi-card__value" id="kpi-selections">0</div>
+          <div class="kpi-card__hint">бір оқушыдан 1–5 ұстаз</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-card__label">Барлық пікірлер</div>
+          <div class="kpi-card__value" id="kpi-comments">0</div>
+          <div class="kpi-card__hint" id="kpi-comments-hint">жасырылғаны: 0</div>
+        </article>
+
+        <article class="kpi-card kpi-card--accent">
+          <div class="kpi-card__label">Номинация көшбасшысы</div>
+          <div class="kpi-card__value kpi-card__value--sm" id="kpi-nom-leader">—</div>
+          <div class="kpi-card__hint" id="kpi-nom-leader-hint">әзірге дерек жоқ</div>
+        </article>
+      </section>
+
+      <!-- Ұстаздар рейтингі -->
+      <section class="panel">
+        <div class="panel__header">
+          <div>
+            <h2 class="panel__title">Ұстаздар рейтингі</h2>
+            <p class="panel__subtitle">
+              Дауыс саны бойынша кему ретімен сұрыпталған диаграмма. Түсі пән санатына сәйкес.
+            </p>
+          </div>
+        </div>
+        <div class="chart-scroll">
+          <div class="chart-container" id="chart-container">
+            <canvas id="rating-chart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Номинация көшбасшылары -->
+      <section class="panel">
+        <div class="panel__header">
+          <div>
+            <h2 class="panel__title">Номинация көшбасшылары</h2>
+            <p class="panel__subtitle">Әр номинацияда ең көп белгі жинаған ұстаздар.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="nom-table">
+            <thead>
+              <tr>
+                <th>Номинация</th>
+                <th>Көшбасшы(лар)</th>
+                <th>Пәні</th>
+                <th class="text-right">Саны</th>
+              </tr>
+            </thead>
+            <tbody id="nomination-leaders-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Пікірлерді қарау және модерация -->
+      <section class="panel">
+        <div class="panel__header">
+          <div>
+            <h2 class="panel__title">Оқушылардың пікірлері мен тілектері</h2>
+            <p class="panel__subtitle">
+              Ұстаз бойынша сүзгілеп, мәтін арқылы іздеңіз және қажетсіз пікірлерді бір батырмамен жасырыңыз.
+            </p>
+          </div>
+          <div class="badge-count" id="comments-filtered-count">0 пікір</div>
+        </div>
+
+        <div class="filters-bar">
+          <select id="filter-teacher" class="control" aria-label="Ұстаз бойынша сүзгі">
+            <option value="all">Барлық ұстаздар</option>
+          </select>
+
+          <input
+            type="search"
+            id="filter-search"
+            class="control"
+            placeholder="Пікір мәтінінен іздеу..."
+            aria-label="Пікір мәтінінен іздеу"
+          />
+
+          <select id="filter-visibility" class="control" aria-label="Көріну күйі бойынша сүзгі">
+            <option value="all">Барлығы (ашық және жасырылған)</option>
+            <option value="visible">Тек ашық пікірлер</option>
+            <option value="hidden">Тек жасырылған пікірлер</option>
+          </select>
+        </div>
+
+        <div class="comments-list" id="comments-list"></div>
+      </section>
+
+      <!-- Жаңа жылдық PNG ашықхат генераторы -->
+      <section class="panel">
+        <div class="panel__header">
+          <div>
+            <h2 class="panel__title">Ұстазға арналған жаңа жылдық ашықхат</h2>
+            <p class="panel__subtitle">
+              Ұстазды таңдап, 3–5 ең жылы пікірді белгілеңіз, содан кейін дайын PNG ашықхатты жүктеп алыңыз.
+            </p>
+          </div>
+        </div>
+
+        <div class="postcard-studio">
+          <div class="postcard-controls">
+            <div class="form-group">
+              <label for="postcard-teacher">Ұстаз</label>
+              <select id="postcard-teacher" class="control"></select>
+            </div>
+
+            <div class="postcard-comments-header">
+              <span>Ашықхатқа қосылатын пікірлер:</span>
+              <span id="postcard-selected-count">0 таңдалды</span>
+            </div>
+
+            <div class="postcard-checklist" id="postcard-checklist"></div>
+
+            <button type="button" id="download-postcard-btn" class="btn btn--primary btn--full">
+              PNG ашықхатты жүктеу
+            </button>
+          </div>
+
+          <div class="postcard-preview-shell">
+            <div class="postcard-export" id="postcard-preview">
+              <div class="postcard-export__border">
+                <div class="postcard-export__inner-border">
+                  <div class="postcard-export__top">
+                    <span class="postcard-export__line"></span>
+                    <span class="postcard-export__tag">ЖАҢА 2027 ЖЫЛМЕН</span>
+                    <span class="postcard-export__line"></span>
+                  </div>
+
+                  <div class="postcard-export__ornament" id="pc-ornament">AA</div>
+                  <div class="postcard-export__for">Құрметті ұстазымызға</div>
+                  <h3 class="postcard-export__name" id="pc-name">Ұстазды таңдаңыз</h3>
+                  <div class="postcard-export__subject" id="pc-subject">Пәні</div>
+
+                  <div class="postcard-export__nomination" id="pc-nomination" hidden></div>
+
+                  <div class="postcard-export__quotes" id="pc-quotes"></div>
+
+                  <div class="postcard-export__footer">
+                    <span class="postcard-export__script">Шын жүректен алғыспен, оқушыларыңыз</span>
+                    <span class="postcard-export__meta" id="pc-meta">Мектептің жаңа жылдық шыршасы</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Хабарлама (Toast) -->
+  <div class="admin-toast" id="admin-toast" hidden role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/admin.js"></script>
+</body>
+</html>
