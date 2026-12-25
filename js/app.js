@@ -13,7 +13,7 @@ import {
   TEACHERS,
   getCategoryById,
   getTeacherById,
-} from './teachers.js?v=3d4';
+} from './teachers.js?v=3d7';
 import {
   DEMO_MODE,
   getTotalVoters,
@@ -21,7 +21,7 @@ import {
   hasFingerprintVoted,
   resetDemoVoter,
   submitVote,
-} from './firebase-config.js';
+} from './firebase-config.js?v=3d7';
 import { soundFX } from './snow-and-audio.js?v=3d5';
 import { createTree3D, formatShortName } from './tree3d.js?v=3d4';
 
@@ -29,6 +29,33 @@ const MAX_SELECTIONS = 5;
 const MAX_COMMENT_LEN = 300;
 const IS_PREVIEW = new URLSearchParams(window.location.search).get('preview') === '1';
 const IS_LOCALHOST = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const VOTE_ROUND_SUFFIX = '_v2';
+const LEGACY_VOTED_KEYS = ['mektep_voted_live_v1', 'mektep_voted_demo_v1'];
+
+function clearLegacyVotedStorage() {
+  try {
+    LEGACY_VOTED_KEYS.forEach((key) => localStorage.removeItem(key));
+  } catch (err) {
+    console.warn('Ескі localStorage кілттерін тазарту мүмкін болмады:', err);
+  }
+}
+
+function hasLocalVoteFlag() {
+  try {
+    return Boolean(localStorage.getItem(getVotedStorageKey()));
+  } catch (err) {
+    console.warn('localStorage оқу мүмкін болмады:', err);
+    return false;
+  }
+}
+
+function setLocalVoteFlag() {
+  try {
+    localStorage.setItem(getVotedStorageKey(), new Date().toISOString());
+  } catch (err) {
+    console.warn('localStorage сақтау мүмкін болмады:', err);
+  }
+}
 
 const SPEAKER_OFF_SVG = `
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -246,18 +273,22 @@ async function fallbackDeviceHash() {
 }
 
 async function getVisitorId() {
+  let rawId = null;
   try {
     if (window.FingerprintJS && typeof window.FingerprintJS.load === 'function') {
       const fp = await window.FingerprintJS.load();
       const result = await fp.get();
       if (result && result.visitorId) {
-        return result.visitorId;
+        rawId = result.visitorId;
       }
     }
   } catch (err) {
     console.warn('FingerprintJS қолжетімсіз, резервтік хэш қолданылады:', err);
   }
-  return fallbackDeviceHash();
+  if (!rawId) {
+    rawId = await fallbackDeviceHash();
+  }
+  return `${rawId}${VOTE_ROUND_SUFFIX}`;
 }
 
 /* ============================================================================
@@ -737,7 +768,7 @@ async function handleVoteSubmit(e) {
 
     const alreadyInDb = await hasFingerprintVoted(visitorId);
     if (alreadyInDb) {
-      localStorage.setItem(getVotedStorageKey(), new Date().toISOString());
+      setLocalVoteFlag();
       closeModal();
       showVotedScreen('already-voted');
       return;
@@ -755,7 +786,7 @@ async function handleVoteSubmit(e) {
 
     const result = await submitVote({ visitorId, selections });
 
-    localStorage.setItem(getVotedStorageKey(), new Date().toISOString());
+    setLocalVoteFlag();
     updateVoteCounterUI(result.totalVoters);
 
     closeModal();
@@ -765,7 +796,7 @@ async function handleVoteSubmit(e) {
   } catch (err) {
     console.error('Дауыс жіберу қатесі:', err);
     if (err && err.code === 'ALREADY_VOTED') {
-      localStorage.setItem(getVotedStorageKey(), new Date().toISOString());
+      setLocalVoteFlag();
       closeModal();
       showVotedScreen('already-voted');
       return;
@@ -1032,8 +1063,9 @@ async function init() {
     el.demoPill.hidden = false;
   }
 
-  // Жергілікті localStorage тексеру (лезде)
-  const votedLocally = !IS_PREVIEW && Boolean(localStorage.getItem(getVotedStorageKey()));
+  // Ескі 1-раунд localStorage кілттерін өшіріп, жаңа _v2 кілтін тексеру (лезде)
+  clearLegacyVotedStorage();
+  const votedLocally = !IS_PREVIEW && hasLocalVoteFlag();
   if (votedLocally) {
     showVotedScreen('already-voted');
     withTimeout(getTotalVoters().catch(() => 0), 6000, 0).then((total) => {
@@ -1067,7 +1099,7 @@ async function init() {
     try {
       const votedInDb = await withTimeout(hasFingerprintVoted(visitorId), 6000, false);
       if (votedInDb) {
-        localStorage.setItem(getVotedStorageKey(), new Date().toISOString());
+        setLocalVoteFlag();
         showVotedScreen('already-voted');
       }
     } catch (err) {

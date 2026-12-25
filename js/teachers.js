@@ -315,6 +315,20 @@ export const TEACHERS = [
     subject: 'Математика',
     category: 'exact',
   },
+  {
+    id: 't34',
+    name: 'Батикова Асем',
+    shortName: 'Батикова А.',
+    subject: 'Ағылшын тілі',
+    category: 'languages',
+  },
+  {
+    id: 't35',
+    name: 'Қарашова Ақбота',
+    shortName: 'Қарашова А.',
+    subject: 'Химия',
+    category: 'natural',
+  },
 ];
 
 export function getTeacherById(id) {

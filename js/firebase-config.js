@@ -27,8 +27,8 @@ export const DEMO_MODE =
 // DEMO_MODE және нақты Firebase үшін бөлек localStorage кілттері
 const DEMO_DB_KEY = 'mektep_demo_db_v1';
 const DEMO_ADMIN_SESSION_KEY = 'mektep_demo_admin_v1';
-const VOTED_STORAGE_KEY_DEMO = 'mektep_voted_demo_v1';
-const VOTED_STORAGE_KEY_LIVE = 'mektep_voted_live_v1';
+const VOTED_STORAGE_KEY_DEMO = 'mektep_voted_demo_v2';
+const VOTED_STORAGE_KEY_LIVE = 'mektep_voted_live_v2';
 const VOTED_STORAGE_KEY = DEMO_MODE ? VOTED_STORAGE_KEY_DEMO : VOTED_STORAGE_KEY_LIVE;
 
 // Firebase Modular SDK нұсқасы (ESM CDN)
