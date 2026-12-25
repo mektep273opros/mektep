@@ -13,7 +13,7 @@ import {
   TEACHERS,
   getCategoryById,
   getTeacherById,
-} from './teachers.js?v=3d7';
+} from './teachers.js?v=3d9';
 import {
   DEMO_MODE,
   getTotalVoters,

@@ -329,6 +329,13 @@ export const TEACHERS = [
     subject: 'Химия',
     category: 'natural',
   },
+  {
+    id: 't36',
+    name: 'Раманкулова Гүлмира',
+    shortName: 'Раманкулова Г.',
+    subject: 'Қазақ тілі',
+    category: 'languages',
+  },
 ];
 
 export function getTeacherById(id) {
