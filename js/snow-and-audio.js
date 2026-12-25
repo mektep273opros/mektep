@@ -119,14 +119,292 @@ export function initWinterSky(canvas) {
   };
 }
 
+const BG_MUSIC_SRC = './audio/bg-music.mp3';
+const BG_MUSIC_TARGET_VOLUME = 0.35;
+const BG_MUSIC_FADE_MS = 1200;
+const BG_MUSIC_START_SEC = 10;
+const SOUND_PREF_KEY = 'mektep_sound_enabled_v1';
+const UNLOCK_EVENTS = ['pointerdown', 'touchstart', 'click', 'keydown'];
+
 /**
- * Синтезатор мягких новогодних звуков через Web Audio API.
- * По умолчанию звук ВЫКЛЮЧЕН.
+ * Синтезатор мягких новогодних звуков (Web Audio API)
+ * + фоновая новогодняя музыка (audio/bg-music.mp3) с «умным» автозапуском.
+ * По умолчанию звук ВКЛЮЧЁН (если пользователь не выключил его в текущей сессии).
  */
 class FestiveSoundFX {
   constructor() {
-    this.enabled = false;
+    let savedOff = false;
+    try {
+      savedOff = sessionStorage.getItem(SOUND_PREF_KEY) === '0';
+    } catch {
+      savedOff = false;
+    }
+
+    this.enabled = !savedOff;
     this.ctx = null;
+    this.audio = null;
+    this.bgUnavailable = false;
+    this.isBgPlaying = false;
+    this.hasAppliedInitialOffset = false;
+    this.pausedByVisibility = false;
+    this.fadeRafId = 0;
+    this.unlockListenersAttached = false;
+    this.visibilityBound = false;
+    this.listeners = new Set();
+
+    this._handleFirstInteract = this._handleFirstInteract.bind(this);
+    this._handleVisibilityChange = this._handleVisibilityChange.bind(this);
+  }
+
+  onChange(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  notifyChange() {
+    const payload = { enabled: this.enabled, playing: this.isBgPlaying };
+    this.listeners.forEach((fn) => {
+      try {
+        fn(payload);
+      } catch {
+        // ignore listener errors
+      }
+    });
+  }
+
+  isMusicPlaying() {
+    return Boolean(this.enabled && this.isBgPlaying && !this.bgUnavailable);
+  }
+
+  setAudioVolume(audio, vol) {
+    try {
+      audio.volume = Math.max(0, Math.min(1, vol));
+    } catch {
+      // На iOS Safari свойство volume может быть доступно только для чтения
+    }
+  }
+
+  applyStartOffset(force = false) {
+    if (!this.audio || this.bgUnavailable) return;
+    if (this.audio.readyState < 1) return;
+    if (force || !this.hasAppliedInitialOffset || this.audio.currentTime < BG_MUSIC_START_SEC - 0.5) {
+      try {
+        if (!Number.isFinite(this.audio.duration) || this.audio.duration > BG_MUSIC_START_SEC) {
+          this.audio.currentTime = BG_MUSIC_START_SEC;
+        }
+        this.hasAppliedInitialOffset = true;
+      } catch {
+        // повторим при loadedmetadata / playing
+      }
+    }
+  }
+
+  ensureBgAudio() {
+    if (this.bgUnavailable) return null;
+    if (this.audio) return this.audio;
+
+    const audio = new Audio(BG_MUSIC_SRC);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.playsInline = true;
+    audio.setAttribute('playsinline', '');
+    audio.setAttribute('webkit-playsinline', '');
+    this.setAudioVolume(audio, 0);
+
+    audio.addEventListener('loadedmetadata', () => {
+      this.applyStartOffset(false);
+    });
+
+    audio.addEventListener('playing', () => {
+      this.applyStartOffset(false);
+      this.isBgPlaying = true;
+      this.notifyChange();
+    });
+
+    audio.addEventListener('pause', () => {
+      this.isBgPlaying = false;
+      this.notifyChange();
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      if (!audio.paused && audio.currentTime < BG_MUSIC_START_SEC - 0.5) {
+        this.applyStartOffset(true);
+      }
+    });
+
+    audio.addEventListener('error', () => {
+      this.bgUnavailable = true;
+      this.stopFade();
+      this.detachUnlockListeners();
+      this.isBgPlaying = false;
+      this.notifyChange();
+    });
+
+    this.audio = audio;
+    return audio;
+  }
+
+  stopFade() {
+    if (this.fadeRafId) {
+      cancelAnimationFrame(this.fadeRafId);
+      this.fadeRafId = 0;
+    }
+  }
+
+  fadeInBgMusic() {
+    this.stopFade();
+    if (!this.audio || !this.enabled || this.audio.paused) return;
+
+    this.setAudioVolume(this.audio, 0);
+    const start = performance.now();
+
+    const step = (now) => {
+      if (!this.enabled || !this.audio || this.audio.paused) {
+        this.fadeRafId = 0;
+        return;
+      }
+      const progress = Math.min(1, (now - start) / BG_MUSIC_FADE_MS);
+      this.setAudioVolume(this.audio, progress * BG_MUSIC_TARGET_VOLUME);
+      if (progress < 1) {
+        this.fadeRafId = requestAnimationFrame(step);
+      } else {
+        this.fadeRafId = 0;
+      }
+    };
+
+    this.fadeRafId = requestAnimationFrame(step);
+  }
+
+  startBgMusic() {
+    if (!this.enabled || this.bgUnavailable || document.hidden) {
+      return Promise.resolve(false);
+    }
+
+    const audio = this.ensureBgAudio();
+    if (!audio) return Promise.resolve(false);
+
+    if (!audio.paused) {
+      this.isBgPlaying = true;
+      this.notifyChange();
+      return Promise.resolve(true);
+    }
+
+    this.applyStartOffset(false);
+    this.setAudioVolume(audio, 0);
+
+    let playPromise;
+    try {
+      playPromise = audio.play();
+    } catch (err) {
+      this.isBgPlaying = false;
+      if (err && err.name === 'NotSupportedError') {
+        this.bgUnavailable = true;
+        this.detachUnlockListeners();
+      } else if (this.enabled && !this.bgUnavailable) {
+        this.attachUnlockListeners();
+      }
+      this.notifyChange();
+      return Promise.resolve(false);
+    }
+
+    if (playPromise && typeof playPromise.then === 'function') {
+      return playPromise
+        .then(() => {
+          if (!this.enabled || document.hidden) {
+            audio.pause();
+            return false;
+          }
+          this.applyStartOffset(false);
+          this.isBgPlaying = true;
+          this.detachUnlockListeners();
+          this.fadeInBgMusic();
+          this.notifyChange();
+          return true;
+        })
+        .catch((err) => {
+          this.isBgPlaying = false;
+          if (err && err.name === 'NotSupportedError') {
+            this.bgUnavailable = true;
+            this.detachUnlockListeners();
+          } else if (this.enabled && !this.bgUnavailable) {
+            this.attachUnlockListeners();
+          }
+          this.notifyChange();
+          return false;
+        });
+    }
+
+    this.applyStartOffset(false);
+    this.isBgPlaying = true;
+    this.detachUnlockListeners();
+    this.fadeInBgMusic();
+    this.notifyChange();
+    return Promise.resolve(true);
+  }
+
+  pauseBgMusic() {
+    this.stopFade();
+    if (this.audio && !this.audio.paused) {
+      this.audio.pause();
+    }
+    this.isBgPlaying = false;
+    this.notifyChange();
+  }
+
+  attachUnlockListeners() {
+    if (this.unlockListenersAttached || !this.enabled || this.bgUnavailable) return;
+    this.unlockListenersAttached = true;
+    UNLOCK_EVENTS.forEach((evt) => {
+      document.addEventListener(evt, this._handleFirstInteract, { once: true, capture: true });
+    });
+  }
+
+  detachUnlockListeners() {
+    if (!this.unlockListenersAttached) return;
+    this.unlockListenersAttached = false;
+    UNLOCK_EVENTS.forEach((evt) => {
+      document.removeEventListener(evt, this._handleFirstInteract, { capture: true });
+    });
+  }
+
+  _handleFirstInteract(ev) {
+    if (!this.enabled || this.bgUnavailable) {
+      this.detachUnlockListeners();
+      return;
+    }
+    if (ev && ev.target && typeof ev.target.closest === 'function' && ev.target.closest('#sound-toggle')) {
+      return;
+    }
+    this.ensureContext();
+    this.startBgMusic();
+  }
+
+  bindVisibilityListener() {
+    if (this.visibilityBound) return;
+    this.visibilityBound = true;
+    document.addEventListener('visibilitychange', this._handleVisibilityChange);
+  }
+
+  _handleVisibilityChange() {
+    if (document.hidden) {
+      if (this.audio && !this.audio.paused) {
+        this.pausedByVisibility = true;
+        this.pauseBgMusic();
+      }
+    } else if (this.pausedByVisibility && this.enabled && !this.bgUnavailable) {
+      this.pausedByVisibility = false;
+      this.startBgMusic();
+    }
+  }
+
+  initBackgroundMusic() {
+    this.bindVisibilityListener();
+    if (this.enabled && !this.bgUnavailable) {
+      this.ensureBgAudio();
+      this.startBgMusic();
+    }
+    this.notifyChange();
   }
 
   ensureContext() {
@@ -146,12 +424,28 @@ class FestiveSoundFX {
     return this.enabled;
   }
 
-  setEnabled(value) {
+  setEnabled(value, { persist = true, playFeedback = true } = {}) {
     this.enabled = Boolean(value);
-    if (this.enabled) {
-      this.ensureContext();
-      this.playTone(1046.5, 0.25, 0.06, 'sine');
+    if (persist) {
+      try {
+        sessionStorage.setItem(SOUND_PREF_KEY, this.enabled ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
     }
+    if (this.enabled) {
+      this.pausedByVisibility = false;
+      this.ensureContext();
+      if (playFeedback) {
+        this.playTone(1046.5, 0.25, 0.06, 'sine');
+      }
+      this.startBgMusic();
+    } else {
+      this.pausedByVisibility = false;
+      this.detachUnlockListeners();
+      this.pauseBgMusic();
+    }
+    this.notifyChange();
     return this.enabled;
   }
 

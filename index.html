@@ -16,7 +16,7 @@
     href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./css/style.css?v=3d4" />
+  <link rel="stylesheet" href="./css/style.css?v=3d6" />
 
   <!-- Three.js 0.169.0 Import Map -->
   <script type="importmap">
@@ -47,7 +47,7 @@
       <div class="top-hud__inner">
         <div class="hero-head">
           <h1 class="hero-head__title">Сүйікті ұстазыңды таңда!</h1>
-          <p class="hero-head__subtitle">1-ден 5-ке дейін таңдап, жаңа жылдық тілегіңді қалдыр — дауыс беру толықтай жасырын</p>
+          <p class="hero-head__subtitle" id="hero-subtitle">1-ден 5-ке дейін таңдап, жаңа жылдық тілегіңді қалдыр — дауыс беру толықтай жасырын</p>
         </div>
 
         <div class="top-hud__row">
@@ -64,15 +64,15 @@
               type="button"
               id="sound-toggle"
               class="hud-icon-btn"
-              aria-pressed="false"
-              aria-label="Жаңа жылдық дыбыстарды қосу"
-              title="Жұмсақ дыбыстарды қосу"
+              aria-pressed="true"
+              aria-label="Дыбыс пен музыканы өшіру"
+              title="Дыбыс пен музыканы өшіру"
             >
               <span id="sound-icon" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                  <line x1="22" y1="9" x2="16" y2="15"></line>
-                  <line x1="16" y1="9" x2="22" y2="15"></line>
+                  <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+                  <path d="M19 5a9.5 9.5 0 0 1 0 14"></path>
                 </svg>
               </span>
             </button>
@@ -140,6 +140,16 @@
         <button type="button" id="open-vote-modal" class="btn btn--cta btn--dock" disabled>
           🎁 Дауыс беру
         </button>
+
+        <div class="view-only-dock" id="view-only-dock" hidden>
+          <div class="view-only-dock__text">
+            <span class="view-only-dock__badge">Дауыс берілді</span>
+            <span>Тек шыршаны қарау режимі — қайта дауыс беру жабық</span>
+          </div>
+          <button type="button" id="back-to-voted-btn" class="btn btn--ghost btn--view-back">
+            Артқа
+          </button>
+        </div>
       </div>
     </div>
   </main>
@@ -151,8 +161,11 @@
       <div class="sheet-header">
         <div>
           <h2 id="sheet-title" class="sheet-title">Ұстаздар тізімі</h2>
-          <p class="sheet-subtitle">
+          <p class="sheet-subtitle" id="sheet-subtitle">
             Таңдалды: <strong id="sheet-selected-count">0</strong> / 5 — таңдау 3D шыршамен бірден сәйкестендіріледі
+          </p>
+          <p class="sheet-subtitle" id="sheet-subtitle-viewonly" hidden>
+            Тек қарау режимі — ұстазды басып 3D шыршадан көре аласыз
           </p>
         </div>
         <button type="button" id="sheet-close" class="modal-close" aria-label="Тізімді жабу">×</button>
@@ -210,6 +223,9 @@
       </p>
 
       <div class="voted-card__actions">
+        <button type="button" id="view-tree-btn" class="btn btn--cta btn--view-tree">
+          🎄 Шыршаны қарау
+        </button>
         <button type="button" id="demo-reset-btn" class="btn btn--demo-reset" hidden>
           Сынақ үшін қалпына келтіру
         </button>
@@ -248,6 +264,6 @@
   <!-- Хабарламалар (Toast) -->
   <div class="toast-container" id="toast-container" aria-live="assertive" aria-atomic="true"></div>
 
-  <script type="module" src="./js/app.js?v=3d4"></script>
+  <script type="module" src="./js/app.js?v=3d6"></script>
 </body>
 </html>

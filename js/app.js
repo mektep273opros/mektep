@@ -22,7 +22,7 @@ import {
   resetDemoVoter,
   submitVote,
 } from './firebase-config.js';
-import { soundFX } from './snow-and-audio.js';
+import { soundFX } from './snow-and-audio.js?v=3d5';
 import { createTree3D, formatShortName } from './tree3d.js?v=3d4';
 
 const MAX_SELECTIONS = 5;
@@ -57,15 +57,19 @@ const state = {
   visitorId: null,
   totalVoters: 0,
   alreadyVoted: false,
+  viewingTreeAfterVote: false,
+  lastVotedMode: 'already-voted',
   submitting: false,
   webglFailed: false,
 };
 
 let tree3d = null;
+let treeInitPromise = null;
 
 const el = {
   votingView: document.getElementById('voting-view'),
   sceneContainer: document.getElementById('scene-container'),
+  heroSubtitle: document.getElementById('hero-subtitle'),
   demoPill: document.getElementById('demo-pill'),
   orbitHint: document.getElementById('orbit-hint'),
   searchInput: document.getElementById('teacher-search'),
@@ -81,9 +85,14 @@ const el = {
   selectedCount: document.getElementById('selected-count'),
   selectionChips: document.getElementById('selection-chips'),
   openVoteModal: document.getElementById('open-vote-modal'),
+  viewOnlyDock: document.getElementById('view-only-dock'),
+  backToVotedBtn: document.getElementById('back-to-voted-btn'),
   listSheet: document.getElementById('list-sheet'),
+  sheetPanel: document.querySelector('#list-sheet .sheet-panel'),
   sheetClose: document.getElementById('sheet-close'),
   sheetDone: document.getElementById('sheet-done'),
+  sheetSubtitle: document.getElementById('sheet-subtitle'),
+  sheetSubtitleViewOnly: document.getElementById('sheet-subtitle-viewonly'),
   sheetSelectedCount: document.getElementById('sheet-selected-count'),
   sheetSearch: document.getElementById('sheet-search'),
   sheetCategories: document.getElementById('sheet-categories'),
@@ -102,6 +111,7 @@ const el = {
   votedMessage: document.getElementById('voted-message'),
   votedTotalCount: document.getElementById('voted-total-count'),
   votedTotalWord: document.getElementById('voted-total-word'),
+  viewTreeBtn: document.getElementById('view-tree-btn'),
   demoResetBtn: document.getElementById('demo-reset-btn'),
   toastContainer: document.getElementById('toast-container'),
 };
@@ -304,8 +314,73 @@ function teacherMatchesQuery(teacher, q) {
 function update3DPauseState() {
   if (!tree3d) return;
   const shouldPause =
-    state.alreadyVoted || !el.voteModal.hidden || !el.listSheet.hidden;
+    !el.votedScreen.hidden || !el.voteModal.hidden || !el.listSheet.hidden;
   tree3d.setPaused(shouldPause);
+}
+
+function syncViewOnlyUI() {
+  const isViewOnly = state.alreadyVoted;
+  el.votingView.classList.toggle('is-view-only', isViewOnly);
+  if (el.viewOnlyDock) el.viewOnlyDock.hidden = !isViewOnly;
+  if (el.sheetPanel) el.sheetPanel.classList.toggle('is-view-only', isViewOnly);
+  if (el.heroSubtitle) {
+    el.heroSubtitle.textContent = isViewOnly
+      ? 'Сіз дауыс беріп қойдыңыз — шыршаны айналдырып қарай аласыз (қайта дауыс беру жабық)'
+      : '1-ден 5-ке дейін таңдап, жаңа жылдық тілегіңді қалдыр — дауыс беру толықтай жасырын';
+  }
+  if (el.sheetSubtitle) el.sheetSubtitle.hidden = isViewOnly;
+  if (el.sheetSubtitleViewOnly) el.sheetSubtitleViewOnly.hidden = !isViewOnly;
+}
+
+function ensureTree3D() {
+  if (tree3d) return Promise.resolve(tree3d);
+  if (treeInitPromise) return treeInitPromise;
+
+  treeInitPromise = createTree3D({
+    container: el.sceneContainer,
+    teachers: DISPLAY_TEACHERS,
+    getCategory: getCategoryById,
+    getInitials,
+    onToggleTeacher: toggleTeacherSelection,
+    onFirstInteract: () => {
+      el.orbitHint.classList.add('is-hidden');
+    },
+    onWebGLError: () => {
+      state.webglFailed = true;
+      el.orbitHint.classList.add('is-hidden');
+      el.webglFallbackNote.hidden = false;
+      openListSheet();
+    },
+  }).then((instance) => {
+    tree3d = instance;
+    if (tree3d && !tree3d.isFallback) {
+      tree3d.setTotalVoters(state.totalVoters);
+      tree3d.setSelectedIds(state.alreadyVoted ? [] : state.selectedIds);
+      tree3d.applyFilter(state.activeCategory, state.searchQuery);
+      update3DPauseState();
+    }
+    return tree3d;
+  }).catch((err) => {
+    treeInitPromise = null;
+    console.warn('3D шыршаны іске қосу қатесі:', err);
+    return null;
+  });
+
+  return treeInitPromise;
+}
+
+async function enterViewOnlyTree() {
+  state.selectedIds = [];
+  state.viewingTreeAfterVote = true;
+  el.votedScreen.hidden = true;
+  document.body.classList.remove('has-voted-screen');
+  el.votingView.hidden = false;
+  syncViewOnlyUI();
+  syncSelectionUI();
+  soundFX.initBackgroundMusic();
+  await ensureTree3D();
+  window.dispatchEvent(new Event('resize'));
+  update3DPauseState();
 }
 
 /* ============================================================================
@@ -315,6 +390,12 @@ function update3DPauseState() {
 function toggleTeacherSelection(teacherId) {
   const teacher = getTeacherById(teacherId);
   if (!teacher) return;
+
+  if (state.alreadyVoted) {
+    if (tree3d && !tree3d.isFallback) tree3d.pulseTeacher(teacherId);
+    showToast('Сіз дауыс беріп қойғансыз — тек қарау режимі', 'info');
+    return;
+  }
 
   const existingIdx = state.selectedIds.indexOf(teacherId);
   if (existingIdx !== -1) {
@@ -395,12 +476,16 @@ function renderSheetList() {
     return;
   }
 
+  const isViewOnly = state.alreadyVoted;
   el.sheetTeachersList.innerHTML = items
     .map((t) => {
       const c = getCategoryById(t.category);
-      const selected = state.selectedIds.includes(t.id);
+      const selected = !isViewOnly && state.selectedIds.includes(t.id);
+      const roleAttrs = isViewOnly
+        ? 'role="button"'
+        : `role="checkbox" aria-checked="${selected ? 'true' : 'false'}"`;
       return `
-        <div class="sheet-item ${selected ? 'is-selected' : ''}" data-sheet-toggle="${escapeHtml(t.id)}" role="checkbox" aria-checked="${selected ? 'true' : 'false'}" tabindex="0">
+        <div class="sheet-item ${selected ? 'is-selected' : ''}" data-sheet-toggle="${escapeHtml(t.id)}" ${roleAttrs} tabindex="0">
           <span class="sheet-item__check" aria-hidden="true">${selected ? '✓' : ''}</span>
           <span class="sheet-item__dot" style="background:${c.colorMain};"></span>
           <div class="sheet-item__meta">
@@ -480,7 +565,7 @@ function focusTeacherInScene(teacherId) {
  * ============================================================================ */
 
 function openModal() {
-  if (state.selectedIds.length === 0) return;
+  if (state.alreadyVoted || state.selectedIds.length === 0) return;
 
   el.modalError.hidden = true;
   el.modalError.textContent = '';
@@ -576,11 +661,16 @@ function launchConfetti() {
 
 function showVotedScreen(mode = 'just-voted') {
   state.alreadyVoted = true;
+  state.lastVotedMode = mode;
+  state.viewingTreeAfterVote = false;
+  state.selectedIds = [];
+  if (tree3d) tree3d.setSelectedIds([]);
   el.votingView.hidden = true;
   el.listSheet.hidden = true;
   el.voteModal.hidden = true;
   el.votedScreen.hidden = false;
   document.body.classList.add('has-voted-screen');
+  syncViewOnlyUI();
   update3DPauseState();
 
   if (mode === 'already-voted') {
@@ -600,9 +690,6 @@ function showVotedScreen(mode = 'just-voted') {
   if (DEMO_MODE) {
     el.demoResetBtn.hidden = false;
     el.demoResetBtn.textContent = 'Сынақ дауысын тазарту (Demo)';
-  } else if (IS_LOCALHOST) {
-    el.demoResetBtn.hidden = false;
-    el.demoResetBtn.textContent = 'Шыршаны алдын ала қарау';
   } else {
     el.demoResetBtn.hidden = true;
   }
@@ -612,7 +699,7 @@ function showVotedScreen(mode = 'just-voted') {
 
 async function handleVoteSubmit(e) {
   e.preventDefault();
-  if (state.submitting) return;
+  if (state.submitting || state.alreadyVoted) return;
 
   if (IS_PREVIEW) {
     showToast('Алдын ала қарау режимі: дауыс жіберілмейді', 'info');
@@ -772,16 +859,30 @@ function bindEvents() {
     }
   });
 
-  // Дыбыс батырмасы (әдепкі бойынша өшірулі)
-  el.soundToggle.addEventListener('click', () => {
-    const enabled = soundFX.toggle();
+  // Дыбыс және фондық музыка батырмасы
+  const syncSoundButtonUI = () => {
+    const enabled = soundFX.isEnabled();
+    const playing = soundFX.isMusicPlaying();
     el.soundToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     el.soundToggle.setAttribute(
       'aria-label',
-      enabled ? 'Дыбыстарды өшіру' : 'Жаңа жылдық дыбыстарды қосу'
+      enabled ? 'Дыбыс пен музыканы өшіру' : 'Дыбыс пен музыканы қосу'
     );
+    el.soundToggle.setAttribute(
+      'title',
+      enabled ? 'Дыбыс пен музыканы өшіру' : 'Дыбыс пен музыканы қосу'
+    );
+    el.soundToggle.classList.toggle('is-playing', playing);
     el.soundIcon.innerHTML = enabled ? SPEAKER_ON_SVG : SPEAKER_OFF_SVG;
-    showToast(enabled ? 'Дыбыстар қосылды' : 'Дыбыстар өшірілді', 'info');
+  };
+
+  soundFX.onChange(syncSoundButtonUI);
+  syncSoundButtonUI();
+
+  el.soundToggle.addEventListener('click', () => {
+    const enabled = soundFX.toggle();
+    syncSoundButtonUI();
+    showToast(enabled ? 'Музыка мен дыбыс қосылды' : 'Музыка мен дыбыс өшірілді', 'info');
   });
 
   // «Тізім» шторкасы
@@ -816,8 +917,25 @@ function bindEvents() {
     }
     const row = e.target.closest('[data-sheet-toggle]');
     if (!row) return;
-    toggleTeacherSelection(row.getAttribute('data-sheet-toggle'));
+    const teacherId = row.getAttribute('data-sheet-toggle');
+    if (state.alreadyVoted) {
+      focusTeacherInScene(teacherId);
+      return;
+    }
+    toggleTeacherSelection(teacherId);
   });
+
+  // Дауыс бергеннен кейін шыршаны тек қарау режиміне өту және артқа қайту
+  if (el.viewTreeBtn) {
+    el.viewTreeBtn.addEventListener('click', () => {
+      enterViewOnlyTree();
+    });
+  }
+  if (el.backToVotedBtn) {
+    el.backToVotedBtn.addEventListener('click', () => {
+      showVotedScreen(state.lastVotedMode || 'already-voted');
+    });
+  }
 
   // Модалды терезе
   el.openVoteModal.addEventListener('click', openModal);
@@ -872,20 +990,20 @@ function bindEvents() {
     if (DEMO_MODE) {
       resetDemoVoter(state.visitorId);
       state.alreadyVoted = false;
+      state.viewingTreeAfterVote = false;
       state.selectedIds = [];
       state.nominations = {};
       state.comments = {};
       document.body.classList.remove('has-voted-screen');
       el.votedScreen.hidden = true;
       el.votingView.hidden = false;
+      syncViewOnlyUI();
       syncSelectionUI();
+      soundFX.initBackgroundMusic();
+      ensureTree3D();
       update3DPauseState();
       showToast('Демо-дауыс тазартылды. Қайта тексеруге болады.', 'info');
       return;
-    }
-    if (IS_LOCALHOST) {
-      localStorage.removeItem(getVotedStorageKey());
-      window.location.href = './index.html?preview=1';
     }
   });
 }
@@ -904,6 +1022,7 @@ function withTimeout(promise, ms, fallbackValue) {
 async function init() {
   renderCategoryChips(el.categoryLegend, state.activeCategory);
   syncSelectionUI();
+  syncViewOnlyUI();
   bindEvents();
 
   if (IS_PREVIEW) {
@@ -923,31 +1042,11 @@ async function init() {
     return;
   }
 
+  // Фондық жаңа жылдық музыканы іске қосу (бұғатталса — алғаш тигенде қосылады)
+  soundFX.initBackgroundMusic();
+
   // 3D шыршаны желіні күтпей бірден іске қосу (WebGL қатесі болса «Тізім» ашылады)
-  const treePromise = createTree3D({
-    container: el.sceneContainer,
-    teachers: DISPLAY_TEACHERS,
-    getCategory: getCategoryById,
-    getInitials,
-    onToggleTeacher: toggleTeacherSelection,
-    onFirstInteract: () => {
-      el.orbitHint.classList.add('is-hidden');
-    },
-    onWebGLError: () => {
-      state.webglFailed = true;
-      el.orbitHint.classList.add('is-hidden');
-      el.webglFallbackNote.hidden = false;
-      openListSheet();
-    },
-  }).then((instance) => {
-    tree3d = instance;
-    if (tree3d && !tree3d.isFallback) {
-      tree3d.setTotalVoters(state.totalVoters);
-      tree3d.setSelectedIds(state.selectedIds);
-      tree3d.applyFilter(state.activeCategory, state.searchQuery);
-      update3DPauseState();
-    }
-  });
+  const treePromise = ensureTree3D();
 
   // Санауыш пен fingerprint тексеруін қатар орындаймыз (3D-ді бөгемейді)
   const totalPromise = withTimeout(
