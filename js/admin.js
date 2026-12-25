@@ -17,6 +17,7 @@ import {
 } from './teachers.js';
 import {
   DEMO_MODE,
+  clearAllVotingData,
   fetchAllVotes,
   onAuthChange,
   signInAdmin,
@@ -49,6 +50,12 @@ const el = {
   adminUserEmail: document.getElementById('admin-user-email'),
   refreshBtn: document.getElementById('refresh-btn'),
   exportCsvBtn: document.getElementById('export-csv-btn'),
+  clearDataBtn: document.getElementById('clear-data-btn'),
+  clearDataModal: document.getElementById('clear-data-modal'),
+  clearModalClose: document.getElementById('clear-modal-close'),
+  clearCancelBtn: document.getElementById('clear-cancel-btn'),
+  clearConfirmInput: document.getElementById('clear-confirm-input'),
+  clearConfirmBtn: document.getElementById('clear-confirm-btn'),
   logoutBtn: document.getElementById('logout-btn'),
   kpiVoters: document.getElementById('kpi-voters'),
   kpiSelections: document.getElementById('kpi-selections'),
@@ -782,6 +789,58 @@ function bindEvents() {
   });
 
   el.exportCsvBtn.addEventListener('click', exportCsv);
+
+  // Барлық деректерді растау арқылы тазарту
+  const openClearModal = () => {
+    el.clearConfirmInput.value = '';
+    el.clearConfirmBtn.disabled = true;
+    el.clearDataModal.hidden = false;
+    el.clearConfirmInput.focus();
+  };
+
+  const closeClearModal = () => {
+    el.clearDataModal.hidden = true;
+    el.clearConfirmInput.value = '';
+    el.clearConfirmBtn.disabled = true;
+  };
+
+  el.clearDataBtn.addEventListener('click', openClearModal);
+  el.clearModalClose.addEventListener('click', closeClearModal);
+  el.clearCancelBtn.addEventListener('click', closeClearModal);
+  el.clearDataModal.addEventListener('click', (e) => {
+    if (e.target === el.clearDataModal) closeClearModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !el.clearDataModal.hidden) closeClearModal();
+  });
+
+  el.clearConfirmInput.addEventListener('input', () => {
+    const ok = el.clearConfirmInput.value.trim().toUpperCase() === 'ТАЗАРТУ';
+    el.clearConfirmBtn.disabled = !ok;
+  });
+
+  el.clearConfirmBtn.addEventListener('click', async () => {
+    if (el.clearConfirmInput.value.trim().toUpperCase() !== 'ТАЗАРТУ') return;
+
+    el.clearConfirmBtn.disabled = true;
+    el.clearConfirmBtn.textContent = 'Өшірілуде...';
+    try {
+      const res = await clearAllVotingData();
+      closeClearModal();
+      await loadDashboardData();
+      const suffix = DEMO_MODE
+        ? ' (Demo Mode)'
+        : ` (дауыс: ${res.deletedVotes}, құрылғы: ${res.deletedFingerprints})`;
+      showToast(`Барлық деректер тазартылды${suffix}`);
+    } catch (err) {
+      console.error('Деректерді тазарту қатесі:', err);
+      showToast('Тазарту мүмкін болмады. Жаңартылған firestore.rules файлын жариялаңыз.');
+      el.clearConfirmBtn.disabled = false;
+    } finally {
+      el.clearConfirmBtn.textContent = 'Барлығын өшіру';
+    }
+  });
 
   el.filterTeacher.addEventListener('change', renderComments);
   el.filterSearch.addEventListener('input', renderComments);

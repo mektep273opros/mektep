@@ -104,7 +104,8 @@
           <a href="./index.html" class="btn btn--ghost">← Басты бет</a>
           <button type="button" id="refresh-btn" class="btn btn--ghost">Жаңарту</button>
           <button type="button" id="export-csv-btn" class="btn btn--primary">CSV жүктеу (Excel)</button>
-          <button type="button" id="logout-btn" class="btn btn--danger">Шығу</button>
+          <button type="button" id="clear-data-btn" class="btn btn--danger">Деректерді тазарту</button>
+          <button type="button" id="logout-btn" class="btn btn--ghost">Шығу</button>
         </div>
       </div>
     </header>
@@ -272,6 +273,37 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Барлық деректерді тазартуды растау терезесі -->
+  <div class="admin-modal-backdrop" id="clear-data-modal" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title" hidden>
+    <div class="admin-modal">
+      <div class="admin-modal__header">
+        <h2 id="clear-modal-title" class="admin-modal__title">Барлық деректерді өшіру</h2>
+        <button type="button" id="clear-modal-close" class="admin-modal__close" aria-label="Жабу">×</button>
+      </div>
+
+      <div class="admin-modal__body">
+        <div class="admin-modal__warning">
+          Бұл әрекет барлық дауыстарды, пікірлерді, рейтингті және құрылғыларды бұғаттау тізімін (<code>fingerprints</code>) біржола өшіреді. Қалпына келтіру мүмкін емес.
+        </div>
+
+        <div class="form-group">
+          <label for="clear-confirm-input">Растау үшін <strong>ТАЗАРТУ</strong> сөзін енгізіңіз:</label>
+          <input
+            type="text"
+            id="clear-confirm-input"
+            placeholder="ТАЗАРТУ"
+            autocomplete="off"
+          />
+        </div>
+      </div>
+
+      <div class="admin-modal__footer">
+        <button type="button" id="clear-cancel-btn" class="btn btn--ghost">Бас тарту</button>
+        <button type="button" id="clear-confirm-btn" class="btn btn--danger-solid" disabled>Барлығын өшіру</button>
+      </div>
+    </div>
   </div>
 
   <!-- Хабарлама (Toast) -->

@@ -1,11 +1,10 @@
 /**
- * НЕГІЗГІ ДАУЫС БЕРУ БЕТІ (index.html)
- * -------------------------------------
- * - Біртұтас иллюстрациялық шырша (компьютерде пирамида, телефонда тік)
- * - Ұстаздарды түстері бойынша үйлестіріп араластыру
- * - Жанды іздеу және пән санаттары бойынша сүзгі
- * - 1-ден 5-ке дейін ұстаз таңдау және қайта дауыс беруден қорғау (FingerprintJS)
- * - Жасырын тілектер (300 таңбаға дейін) және балағат сөз сүзгісі
+ * НЕГІЗГІ ДАУЫС БЕРУ БЕТІ — 3D THREE.JS (index.html)
+ * ---------------------------------------------------
+ * - Барлық бизнес-логика сақталған: Firebase, DEMO_MODE, FingerprintJS,
+ *   1–5 ұстаз лимиті, антимат-сүзгі, номинациялар, пікірлер, конфетти.
+ * - 3D сахна js/tree3d.js модуліне шығарылған.
+ * - «Тізім» Bottom Sheet 3D шыршамен толық сәйкестендірілген.
  */
 
 import {
@@ -23,16 +22,16 @@ import {
   resetDemoVoter,
   submitVote,
 } from './firebase-config.js';
-import { initWinterSky, soundFX } from './snow-and-audio.js';
+import { soundFX } from './snow-and-audio.js';
+import { createTree3D } from './tree3d.js';
 
 const MAX_SELECTIONS = 5;
 const MAX_COMMENT_LEN = 300;
-const MOBILE_QUERY = window.matchMedia('(max-width: 767px)');
 const IS_PREVIEW = new URLSearchParams(window.location.search).get('preview') === '1';
 const IS_LOCALHOST = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
 const SPEAKER_OFF_SVG = `
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
     <line x1="22" y1="9" x2="16" y2="15"></line>
     <line x1="16" y1="9" x2="22" y2="15"></line>
@@ -40,16 +39,10 @@ const SPEAKER_OFF_SVG = `
 `;
 
 const SPEAKER_ON_SVG = `
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
     <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
     <path d="M19 5a9.5 9.5 0 0 1 0 14"></path>
-  </svg>
-`;
-
-const CHECK_SEAL_SVG = `
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="20 6 9 17 4 12"></polyline>
   </svg>
 `;
 
@@ -59,16 +52,22 @@ const state = {
   comments: {},
   searchQuery: '',
   activeCategory: 'all',
+  sheetSearchQuery: '',
+  sheetCategory: 'all',
   visitorId: null,
   totalVoters: 0,
   alreadyVoted: false,
   submitting: false,
+  webglFailed: false,
 };
 
+let tree3d = null;
+
 const el = {
-  snowCanvas: document.getElementById('snow-canvas'),
-  topBar: document.getElementById('top-bar'),
+  votingView: document.getElementById('voting-view'),
+  sceneContainer: document.getElementById('scene-container'),
   demoPill: document.getElementById('demo-pill'),
+  orbitHint: document.getElementById('orbit-hint'),
   searchInput: document.getElementById('teacher-search'),
   searchClear: document.getElementById('search-clear'),
   searchSuggestions: document.getElementById('search-suggestions'),
@@ -76,15 +75,20 @@ const el = {
   voteWord: document.getElementById('vote-word'),
   soundToggle: document.getElementById('sound-toggle'),
   soundIcon: document.getElementById('sound-icon'),
-  votingView: document.getElementById('voting-view'),
+  openListBtn: document.getElementById('open-list-btn'),
   categoryLegend: document.getElementById('category-legend'),
-  treeWrapper: document.getElementById('tree-wrapper'),
-  treeBackdrop: document.getElementById('tree-backdrop'),
-  treeTiers: document.getElementById('tree-tiers'),
   selectionDock: document.getElementById('selection-dock'),
   selectedCount: document.getElementById('selected-count'),
   selectionChips: document.getElementById('selection-chips'),
   openVoteModal: document.getElementById('open-vote-modal'),
+  listSheet: document.getElementById('list-sheet'),
+  sheetClose: document.getElementById('sheet-close'),
+  sheetDone: document.getElementById('sheet-done'),
+  sheetSelectedCount: document.getElementById('sheet-selected-count'),
+  sheetSearch: document.getElementById('sheet-search'),
+  sheetCategories: document.getElementById('sheet-categories'),
+  sheetTeachersList: document.getElementById('sheet-teachers-list'),
+  webglFallbackNote: document.getElementById('webgl-fallback-note'),
   voteModal: document.getElementById('vote-modal'),
   modalClose: document.getElementById('modal-close'),
   modalCancel: document.getElementById('modal-cancel'),
@@ -93,7 +97,6 @@ const el = {
   voteForm: document.getElementById('vote-form'),
   submitVoteBtn: document.getElementById('submit-vote-btn'),
   votedScreen: document.getElementById('voted-screen'),
-  votedIcon: document.getElementById('voted-icon'),
   votedBadge: document.getElementById('voted-badge'),
   votedTitle: document.getElementById('voted-title'),
   votedMessage: document.getElementById('voted-message'),
@@ -117,12 +120,43 @@ function escapeHtml(str) {
 }
 
 function getInitials(fullName) {
-  const parts = fullName.trim().split(/\s+/);
+  const parts = String(fullName || '').trim().split(/\s+/);
   if (parts.length >= 2) {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }
-  return fullName.slice(0, 2).toUpperCase();
+  return String(fullName || '').slice(0, 2).toUpperCase();
 }
+
+function getInterleavedTeachers(teachers) {
+  const catOrder = Object.keys(CATEGORIES);
+  const buckets = new Map(catOrder.map((id) => [id, []]));
+
+  teachers.forEach((teacher) => {
+    const key = buckets.has(teacher.category) ? teacher.category : catOrder[0];
+    buckets.get(key).push(teacher);
+  });
+
+  const result = [];
+  let round = 0;
+  let added = true;
+
+  while (added) {
+    added = false;
+    for (let i = 0; i < catOrder.length; i += 1) {
+      const catId = catOrder[(i + round * 2) % catOrder.length];
+      const bucket = buckets.get(catId);
+      if (bucket && bucket.length > 0) {
+        result.push(bucket.shift());
+        added = true;
+      }
+    }
+    round += 1;
+  }
+
+  return result;
+}
+
+const DISPLAY_TEACHERS = getInterleavedTeachers(TEACHERS);
 
 function showToast(message, variant = 'warn') {
   const toast = document.createElement('div');
@@ -141,7 +175,7 @@ function showToast(message, variant = 'warn') {
 }
 
 /* ============================================================================
- * ӘДЕПСІЗ СӨЗДЕР СҮЗГІСІ (ҚАЗАҚША / ОРЫСША / АҒЫЛШЫНША)
+ * АНТИМАТ-СҮЗГІ (ҚАЗАҚША / ОРЫСША / АҒЫЛШЫНША)
  * ============================================================================ */
 
 const BAD_WORDS_REGEX_LIST = [
@@ -171,7 +205,7 @@ function containsProfanity(text) {
 }
 
 /* ============================================================================
- * FINGERPRINTJS (ЖАСЫРЫН ҚҰРЫЛҒЫ ХЭШІ)
+ * FINGERPRINTJS
  * ============================================================================ */
 
 async function fallbackDeviceHash() {
@@ -217,7 +251,7 @@ async function getVisitorId() {
 }
 
 /* ============================================================================
- * САНАУЫШ ПЕН ШАМ ЖАРЫҒЫ
+ * САНАУЫШ ПЕН СҮЗГІ БАТЫРМАЛАРЫ
  * ============================================================================ */
 
 function updateVoteCounterUI(count) {
@@ -226,59 +260,22 @@ function updateVoteCounterUI(count) {
   el.voteWord.textContent = 'дауыс';
   el.votedTotalCount.textContent = state.totalVoters;
   el.votedTotalWord.textContent = 'дауыс';
-
-  const intensity = Math.min(1.3, Math.max(0.65, 0.65 + state.totalVoters / 65));
-  document.documentElement.style.setProperty('--garland-intensity', intensity.toFixed(2));
+  if (tree3d) tree3d.setTotalVoters(state.totalVoters);
 }
 
-/* ============================================================================
- * ҰСТАЗДАРДЫ АРАЛАСТЫРУ ЖӘНЕ САНАТ СҮЗГІСІ
- * ============================================================================ */
-
-function getInterleavedTeachers(teachers) {
-  const catOrder = Object.keys(CATEGORIES);
-  const buckets = new Map(catOrder.map((id) => [id, []]));
-
-  teachers.forEach((teacher) => {
-    const key = buckets.has(teacher.category) ? teacher.category : catOrder[0];
-    buckets.get(key).push(teacher);
-  });
-
-  const result = [];
-  let round = 0;
-  let added = true;
-
-  while (added) {
-    added = false;
-    for (let i = 0; i < catOrder.length; i += 1) {
-      const catId = catOrder[(i + round * 2) % catOrder.length];
-      const bucket = buckets.get(catId);
-      if (bucket && bucket.length > 0) {
-        result.push(bucket.shift());
-        added = true;
-      }
-    }
-    round += 1;
-  }
-
-  return result;
-}
-
-const DISPLAY_TEACHERS = getInterleavedTeachers(TEACHERS);
-
-function renderCategoryLegend() {
+function renderCategoryChips(targetEl, activeCat) {
   const allBtn = `
     <button
       type="button"
-      class="legend-chip ${state.activeCategory === 'all' ? 'is-active' : ''}"
+      class="legend-chip ${activeCat === 'all' ? 'is-active' : ''}"
       data-category="all"
-      aria-pressed="${state.activeCategory === 'all' ? 'true' : 'false'}"
+      aria-pressed="${activeCat === 'all' ? 'true' : 'false'}"
     >Барлығы</button>
   `;
 
   const catButtons = Object.values(CATEGORIES)
     .map((cat) => {
-      const active = state.activeCategory === cat.id;
+      const active = activeCat === cat.id;
       return `
         <button
           type="button"
@@ -293,284 +290,30 @@ function renderCategoryLegend() {
     })
     .join('');
 
-  el.categoryLegend.innerHTML = allBtn + catButtons;
+  targetEl.innerHTML = allBtn + catButtons;
 }
 
-/* ============================================================================
- * БІРТҰТАС ИЛЛЮСТРАЦИЯЛЫҚ ШЫРША ЖӘНЕ ОЙЫНШЫҚТАР
- * ============================================================================ */
-
-function buildTreeTiers(teachers, isMobile) {
-  const tiers = [];
-  let cursor = 0;
-
-  if (isMobile) {
-    const first = teachers.slice(0, 1);
-    if (first.length) tiers.push(first);
-    cursor = 1;
-    while (cursor < teachers.length) {
-      tiers.push(teachers.slice(cursor, cursor + 2));
-      cursor += 2;
-    }
-    return tiers;
-  }
-
-  let rowPattern;
-  if (teachers.length === 25) {
-    rowPattern = [1, 3, 4, 5, 6, 6];
-  } else {
-    rowPattern = [];
-    let remaining = teachers.length;
-    let size = 1;
-    while (remaining > 0) {
-      const take = Math.min(remaining, size);
-      rowPattern.push(take);
-      remaining -= take;
-      size = size === 1 ? 3 : Math.min(6, size + 1);
-    }
-  }
-
-  for (const count of rowPattern) {
-    if (cursor >= teachers.length) break;
-    tiers.push(teachers.slice(cursor, cursor + count));
-    cursor += count;
-  }
-  return tiers;
-}
-
-/**
- * Біртұтас сәулетті шырша SVG-сұлбасы + жіңішке жез гирлянда доғалары + жылы нүктелі шамдар.
- */
-function buildUnifiedTreeBackdrop(isMobile) {
-  const garlandArcs = isMobile
-    ? [
-        [120, 110, 500, 150, 880, 110, 4],
-        [86, 250, 500, 296, 914, 250, 4],
-        [70, 390, 500, 438, 930, 390, 4],
-        [58, 530, 500, 578, 942, 530, 4],
-        [50, 670, 500, 718, 950, 670, 4],
-        [44, 810, 500, 858, 956, 810, 4],
-      ]
-    : [
-        [410, 138, 500, 168, 590, 138, 4],
-        [330, 290, 500, 336, 670, 290, 6],
-        [248, 456, 500, 514, 752, 456, 7],
-        [168, 628, 500, 694, 832, 628, 9],
-        [98, 800, 500, 876, 902, 800, 10],
-        [56, 950, 500, 1012, 944, 950, 8],
-      ];
-
-  const wirePaths = garlandArcs
-    .map(
-      ([x1, y1, cx, cy, x2, y2]) =>
-        `<path d="M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}" fill="none" stroke="rgba(214, 179, 106, 0.34)" stroke-width="${isMobile ? 1.5 : 1.3}" />`
-    )
-    .join('');
-
-  const bulbsHtml = [];
-  garlandArcs.forEach(([x1, y1, cx, cy, x2, y2, count], arcIdx) => {
-    for (let i = 0; i < count; i += 1) {
-      const t = count === 1 ? 0.5 : i / (count - 1);
-      const x = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * cx + t * t * x2;
-      const y = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * cy + t * t * y2;
-      const size = 4 + ((i + arcIdx) % 2) * 1.4;
-      const delay = ((i * 0.61 + arcIdx * 0.83) % 4.0).toFixed(2);
-      const dur = (2.8 + ((i + arcIdx) % 4) * 0.55).toFixed(2);
-      bulbsHtml.push(
-        `<span class="garland-bulb" style="left:${(x / 10).toFixed(1)}%; top:${(y / 10).toFixed(1)}%; --bulb-size:${size}px; --bulb-delay:${delay}s; --bulb-dur:${dur}s;"></span>`
-      );
-    }
-  });
-
-  if (isMobile) {
-    return `
-      <svg class="tree-backdrop-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="spruceBodyMob" x1="50%" y1="0%" x2="50%" y2="100%">
-            <stop offset="0%" stop-color="#193b2e" />
-            <stop offset="48%" stop-color="#122d23" />
-            <stop offset="100%" stop-color="#0d211a" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M 500 0
-             C 620 42, 760 88, 910 130
-             Q 878 148, 932 230
-             Q 896 252, 954 360
-             Q 918 386, 968 500
-             Q 930 526, 976 640
-             Q 938 668, 982 785
-             Q 940 818, 984 950
-             Q 750 1000, 500 986
-             Q 250 1000, 16 950
-             Q 60 818, 18 785
-             Q 62 668, 24 640
-             Q 70 526, 32 500
-             Q 82 386, 46 360
-             Q 104 252, 68 230
-             Q 122 148, 90 130
-             C 240 88, 380 42, 500 0 Z"
-          fill="url(#spruceBodyMob)"
-          stroke="rgba(214, 179, 106, 0.2)"
-          stroke-width="1.4"
-        />
-        ${wirePaths}
-      </svg>
-      ${bulbsHtml.join('')}
-    `;
-  }
-
-  return `
-    <svg class="tree-backdrop-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="spruceDeep" x1="50%" y1="0%" x2="50%" y2="100%">
-          <stop offset="0%" stop-color="#1a3e30" />
-          <stop offset="45%" stop-color="#132e24" />
-          <stop offset="100%" stop-color="#0b1d17" />
-        </linearGradient>
-        <linearGradient id="spruceBough" x1="50%" y1="0%" x2="50%" y2="100%">
-          <stop offset="0%" stop-color="#224f3e" stop-opacity="0.7" />
-          <stop offset="100%" stop-color="#0d231b" stop-opacity="0.1" />
-        </linearGradient>
-      </defs>
-
-      <!-- Біртұтас шырша сұлбасы (қабат-қабат бұтақтармен) -->
-      <path
-        d="M 500 0
-           C 535 58, 578 112, 628 164
-           Q 596 172, 608 184
-           C 656 242, 704 294, 756 346
-           Q 714 358, 728 370
-           C 778 428, 824 484, 868 544
-           Q 822 558, 836 572
-           C 886 634, 926 694, 958 758
-           Q 914 776, 928 790
-           C 962 848, 984 904, 996 966
-           Q 880 998, 748 978
-           Q 622 1004, 500 982
-           Q 378 1004, 252 978
-           Q 120 998, 4 966
-           C 16 904, 38 848, 72 790
-           Q 86 776, 42 758
-           C 74 694, 114 634, 164 572
-           Q 178 558, 132 544
-           C 176 484, 222 428, 272 370
-           Q 286 358, 244 346
-           C 296 294, 344 242, 392 184
-           Q 404 172, 372 164
-           C 422 112, 465 58, 500 0 Z"
-        fill="url(#spruceDeep)"
-        stroke="rgba(214, 179, 106, 0.22)"
-        stroke-width="1.2"
-      />
-
-      <!-- Ботаникалық көлеңке қатпарлары -->
-      <path d="M 500 8 C 534 62, 574 114, 622 162 Q 500 198, 378 162 C 426 114, 466 62, 500 8 Z" fill="url(#spruceBough)" />
-      <path d="M 500 170 C 568 232, 650 288, 742 340 Q 500 398, 258 340 C 350 288, 432 232, 500 170 Z" fill="url(#spruceBough)" />
-      <path d="M 500 358 C 594 426, 710 486, 850 538 Q 500 606, 150 538 C 290 486, 406 426, 500 358 Z" fill="url(#spruceBough)" />
-      <path d="M 500 560 C 626 632, 774 696, 940 750 Q 500 826, 60 750 C 226 696, 374 632, 500 560 Z" fill="url(#spruceBough)" />
-
-      <!-- Орталық діңгек сызығының нәзік көлеңкесі -->
-      <line x1="500" y1="24" x2="500" y2="965" stroke="rgba(214, 179, 106, 0.08)" stroke-width="1" />
-
-      <!-- Жіңішке жез гирлянда доғалары -->
-      ${wirePaths}
-    </svg>
-    ${bulbsHtml.join('')}
-  `;
-}
-
-function buildOrnamentHtml(teacher, tierIdx, itemIdx, isMobile) {
+function teacherMatchesQuery(teacher, q) {
+  if (!q) return true;
   const cat = getCategoryById(teacher.category);
-  const isSelected = state.selectedIds.includes(teacher.id);
-  const isTopLone = tierIdx === 0 && itemIdx === 0;
-  const offsetPatternDesktop = [-8, 8, -4, 10, -6, 6];
-  const offsetPatternMobile = [-5, 6, -3, 5];
-  const hangOffset = isTopLone
-    ? 0
-    : isMobile
-      ? offsetPatternMobile[(tierIdx + itemIdx) % offsetPatternMobile.length]
-      : offsetPatternDesktop[(tierIdx * 2 + itemIdx) % offsetPatternDesktop.length];
-
-  const stringLen = isTopLone ? 16 : 14 + Math.max(0, hangOffset);
-  const initials = getInitials(teacher.name);
-
-  return `
-    <button
-      type="button"
-      class="ornament ${isSelected ? 'is-selected' : ''}"
-      data-teacher-id="${escapeHtml(teacher.id)}"
-      aria-pressed="${isSelected ? 'true' : 'false'}"
-      aria-label="${escapeHtml(teacher.name)}, ${escapeHtml(teacher.subject)}"
-      style="
-        --cat-main:${cat.colorMain};
-        --cat-dark:${cat.colorDark};
-        --cat-light:${cat.colorLight};
-        --cat-glow:${cat.glow};
-        --string-len:${stringLen}px;
-        --hang-offset:${hangOffset}px;
-      "
-    >
-      <span class="ornament__pendulum">
-        <span class="ornament__string" aria-hidden="true"></span>
-        <span class="ornament__cap" aria-hidden="true"></span>
-        <span class="ornament__ball">
-          <span class="ornament__ignite" aria-hidden="true"></span>
-          <span class="ornament__monogram" aria-hidden="true">${escapeHtml(initials)}</span>
-          <span class="ornament__check" aria-hidden="true">${CHECK_SEAL_SVG}</span>
-        </span>
-        <span class="ornament__label">
-          <span class="ornament__name">${escapeHtml(teacher.shortName)}</span>
-          <span class="ornament__subject">${escapeHtml(teacher.subject)}</span>
-        </span>
-      </span>
-    </button>
-  `;
+  const haystack = `${teacher.name} ${teacher.shortName} ${teacher.subject} ${cat.label}`.toLowerCase();
+  return haystack.includes(q);
 }
 
-function renderTree() {
-  const isMobile = MOBILE_QUERY.matches;
-  el.treeBackdrop.innerHTML = buildUnifiedTreeBackdrop(isMobile);
-
-  const tiers = buildTreeTiers(DISPLAY_TEACHERS, isMobile);
-  const totalTiers = tiers.length;
-
-  el.treeTiers.innerHTML = tiers
-    .map((group, idx) => {
-      const progress = totalTiers > 1 ? idx / (totalTiers - 1) : 1;
-      const desktopW = Math.round(320 + progress * 860);
-      const mobileW = idx === 0 ? 220 : Math.min(360, Math.round(328 + progress * 32));
-
-      return `
-        <div
-          class="tree-tier"
-          style="--tier-desktop-w:${desktopW}px; --tier-mobile-w:${mobileW}px;"
-        >
-          <div class="tree-tier__ornaments">
-            ${group.map((teacher, i) => buildOrnamentHtml(teacher, idx, i, isMobile)).join('')}
-          </div>
-        </div>
-      `;
-    })
-    .join('');
-
-  applyTreeFilters();
+function update3DPauseState() {
+  if (!tree3d) return;
+  const shouldPause =
+    state.alreadyVoted || !el.voteModal.hidden || !el.listSheet.hidden;
+  tree3d.setPaused(shouldPause);
 }
 
 /* ============================================================================
- * ҰСТАЗДАРДЫ ТАҢДАУ
+ * ҰСТАЗ ТАҢДАУ, DOCK ЖӘНЕ «ТІЗІМ» ШТОРКАСЫ
  * ============================================================================ */
 
 function toggleTeacherSelection(teacherId) {
   const teacher = getTeacherById(teacherId);
   if (!teacher) return;
-
-  const ornamentEl = el.treeTiers.querySelector(`.ornament[data-teacher-id="${teacherId}"]`);
-  if (ornamentEl) {
-    ornamentEl.classList.remove('is-swaying');
-    void ornamentEl.offsetWidth;
-    ornamentEl.classList.add('is-swaying');
-  }
 
   const existingIdx = state.selectedIds.indexOf(teacherId);
   if (existingIdx !== -1) {
@@ -584,83 +327,109 @@ function toggleTeacherSelection(teacherId) {
     }
     state.selectedIds.push(teacherId);
     soundFX.playSelect();
-    if (ornamentEl) {
-      ornamentEl.classList.remove('is-igniting');
-      void ornamentEl.offsetWidth;
-      ornamentEl.classList.add('is-igniting');
-      setTimeout(() => ornamentEl.classList.remove('is-igniting'), 680);
+    if (navigator.vibrate) {
+      navigator.vibrate(15);
     }
+    if (tree3d) tree3d.pulseTeacher(teacherId);
   }
 
   syncSelectionUI();
 }
 
 function syncSelectionUI() {
-  el.treeTiers.querySelectorAll('.ornament').forEach((node) => {
-    const id = node.getAttribute('data-teacher-id');
-    const selected = state.selectedIds.includes(id);
-    node.classList.toggle('is-selected', selected);
-    node.setAttribute('aria-pressed', selected ? 'true' : 'false');
-  });
+  if (tree3d) {
+    tree3d.setSelectedIds(state.selectedIds);
+  }
 
   const count = state.selectedIds.length;
   el.selectedCount.textContent = count;
+  el.sheetSelectedCount.textContent = count;
   el.openVoteModal.disabled = count === 0;
 
   if (count === 0) {
-    el.selectionChips.innerHTML = '<span class="selection-chips__hint">Шыршадағы ойыншықтарды басыңыз</span>';
+    el.selectionChips.innerHTML = '<span class="selection-chips__hint">1–5 ұстазды таңдаңыз</span>';
+  } else {
+    el.selectionChips.innerHTML = state.selectedIds
+      .map((id) => {
+        const t = getTeacherById(id);
+        if (!t) return '';
+        return `
+          <span class="selected-chip">
+            <button
+              type="button"
+              class="selected-chip__focus"
+              data-focus-chip="${escapeHtml(t.id)}"
+              title="Шыршадан көрсету"
+            >${escapeHtml(t.shortName)}</button>
+            <button
+              type="button"
+              class="selected-chip__remove"
+              data-remove-id="${escapeHtml(t.id)}"
+              aria-label="${escapeHtml(t.name)} таңдауын алу"
+            >×</button>
+          </span>
+        `;
+      })
+      .join('');
+  }
+
+  if (!el.listSheet.hidden) {
+    renderSheetList();
+  }
+}
+
+function renderSheetList() {
+  const q = state.sheetSearchQuery.trim().toLowerCase();
+  const cat = state.sheetCategory;
+
+  const items = TEACHERS.filter((t) => {
+    const matchCat = cat === 'all' || t.category === cat;
+    const matchQ = !q || teacherMatchesQuery(t, q);
+    return matchCat && matchQ;
+  });
+
+  if (!items.length) {
+    el.sheetTeachersList.innerHTML =
+      '<div style="padding:28px;text-align:center;color:var(--ivory-dim);font-size:13px;">Ұстаз немесе пән табылмады</div>';
     return;
   }
 
-  el.selectionChips.innerHTML = state.selectedIds
-    .map((id) => {
-      const t = getTeacherById(id);
-      if (!t) return '';
+  el.sheetTeachersList.innerHTML = items
+    .map((t) => {
+      const c = getCategoryById(t.category);
+      const selected = state.selectedIds.includes(t.id);
       return `
-        <span class="selected-chip">
-          <span>${escapeHtml(t.shortName)}</span>
-          <button
-            type="button"
-            class="selected-chip__remove"
-            data-remove-id="${escapeHtml(t.id)}"
-            aria-label="${escapeHtml(t.name)} таңдауын алу"
-          >×</button>
-        </span>
+        <div class="sheet-item ${selected ? 'is-selected' : ''}" data-sheet-toggle="${escapeHtml(t.id)}" role="checkbox" aria-checked="${selected ? 'true' : 'false'}" tabindex="0">
+          <span class="sheet-item__check" aria-hidden="true">${selected ? '✓' : ''}</span>
+          <span class="sheet-item__dot" style="background:${c.colorMain};"></span>
+          <div class="sheet-item__meta">
+            <div class="sheet-item__name">${escapeHtml(t.name)}</div>
+            <div class="sheet-item__subject">${escapeHtml(t.subject)}</div>
+          </div>
+          ${!state.webglFailed ? `<button type="button" class="sheet-item__focus" data-sheet-focus="${escapeHtml(t.id)}">3D</button>` : ''}
+        </div>
       `;
     })
     .join('');
 }
 
+function openListSheet() {
+  renderCategoryChips(el.sheetCategories, state.sheetCategory);
+  renderSheetList();
+  el.listSheet.hidden = false;
+  el.openListBtn.setAttribute('aria-expanded', 'true');
+  update3DPauseState();
+}
+
+function closeListSheet() {
+  el.listSheet.hidden = true;
+  el.openListBtn.setAttribute('aria-expanded', 'false');
+  update3DPauseState();
+}
+
 /* ============================================================================
- * ІЗДЕУ ЖӘНЕ СҮЗГІ
+ * ІЗДЕУ ЖӘНЕ КАМЕРАНЫҢ ҰСТАЗҒА ҰШУЫ
  * ============================================================================ */
-
-function teacherMatchesQuery(teacher, q) {
-  if (!q) return true;
-  const cat = getCategoryById(teacher.category);
-  const haystack = `${teacher.name} ${teacher.shortName} ${teacher.subject} ${cat.label}`.toLowerCase();
-  return haystack.includes(q);
-}
-
-function applyTreeFilters() {
-  const q = state.searchQuery.trim().toLowerCase();
-  const cat = state.activeCategory;
-  const hasFilter = Boolean(q) || cat !== 'all';
-
-  el.treeTiers.querySelectorAll('.ornament').forEach((node) => {
-    const id = node.getAttribute('data-teacher-id');
-    const t = getTeacherById(id);
-    if (!hasFilter) {
-      node.classList.remove('is-dimmed', 'is-match');
-      return;
-    }
-    const matchesCat = cat === 'all' || (t && t.category === cat);
-    const matchesQuery = !q || (t && teacherMatchesQuery(t, q));
-    const matches = matchesCat && matchesQuery;
-    node.classList.toggle('is-dimmed', !matches);
-    node.classList.toggle('is-match', matches);
-  });
-}
 
 function renderSuggestions() {
   const q = state.searchQuery.trim().toLowerCase();
@@ -697,15 +466,12 @@ function renderSuggestions() {
   el.searchSuggestions.hidden = false;
 }
 
-function scrollToTeacher(teacherId) {
-  const node = el.treeTiers.querySelector(`.ornament[data-teacher-id="${teacherId}"]`);
-  if (!node) return;
-
+function focusTeacherInScene(teacherId) {
   el.searchSuggestions.hidden = true;
-  node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  node.classList.remove('is-highlighted', 'is-swaying');
-  void node.offsetWidth;
-  node.classList.add('is-highlighted', 'is-swaying');
+  if (!el.listSheet.hidden) closeListSheet();
+  if (tree3d && !tree3d.isFallback) {
+    tree3d.focusTeacher(teacherId);
+  }
 }
 
 /* ============================================================================
@@ -770,21 +536,21 @@ function openModal() {
     .join('');
 
   el.voteModal.hidden = false;
-  document.body.classList.add('modal-open');
+  update3DPauseState();
 }
 
 function closeModal() {
   el.voteModal.hidden = true;
-  document.body.classList.remove('modal-open');
+  update3DPauseState();
 }
 
 function launchConfetti() {
   if (typeof window.confetti !== 'function') return;
 
-  const colors = ['#d6b36a', '#f4efe4', '#246b53', '#99313d', '#2d5a87'];
+  const colors = ['#ffd97d', '#fff4d2', '#246b53', '#99313d', '#2d5a87'];
   window.confetti({
-    particleCount: 80,
-    spread: 72,
+    particleCount: 85,
+    spread: 74,
     origin: { y: 0.62 },
     colors,
   });
@@ -810,9 +576,11 @@ function launchConfetti() {
 function showVotedScreen(mode = 'just-voted') {
   state.alreadyVoted = true;
   el.votingView.hidden = true;
-  el.selectionDock.hidden = true;
-  el.searchInput.closest('.search-wrap').style.visibility = 'hidden';
+  el.listSheet.hidden = true;
+  el.voteModal.hidden = true;
   el.votedScreen.hidden = false;
+  document.body.classList.add('has-voted-screen');
+  update3DPauseState();
 
   if (mode === 'already-voted') {
     el.votedBadge.textContent = 'Есепке алынған';
@@ -839,7 +607,6 @@ function showVotedScreen(mode = 'just-voted') {
   }
 
   updateVoteCounterUI(state.totalVoters);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 async function handleVoteSubmit(e) {
@@ -930,24 +697,26 @@ async function handleVoteSubmit(e) {
  * ============================================================================ */
 
 function bindEvents() {
-  el.treeTiers.addEventListener('click', (e) => {
-    const ornament = e.target.closest('.ornament');
-    if (!ornament) return;
-    toggleTeacherSelection(ornament.getAttribute('data-teacher-id'));
-  });
-
+  // Төменгі панель: алып тастау немесе 3D камераны ұстазға бұру
   el.selectionChips.addEventListener('click', (e) => {
     const removeBtn = e.target.closest('[data-remove-id]');
-    if (!removeBtn) return;
-    const id = removeBtn.getAttribute('data-remove-id');
-    const idx = state.selectedIds.indexOf(id);
-    if (idx !== -1) {
-      state.selectedIds.splice(idx, 1);
-      soundFX.playDeselect();
-      syncSelectionUI();
+    if (removeBtn) {
+      const id = removeBtn.getAttribute('data-remove-id');
+      const idx = state.selectedIds.indexOf(id);
+      if (idx !== -1) {
+        state.selectedIds.splice(idx, 1);
+        soundFX.playDeselect();
+        syncSelectionUI();
+      }
+      return;
+    }
+    const focusBtn = e.target.closest('[data-focus-chip]');
+    if (focusBtn) {
+      focusTeacherInScene(focusBtn.getAttribute('data-focus-chip'));
     }
   });
 
+  // Жоғарғы санат сүзгілері
   el.categoryLegend.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-category]');
     if (!chip) return;
@@ -955,17 +724,14 @@ function bindEvents() {
     state.activeCategory =
       catId === 'all' || state.activeCategory === catId ? 'all' : catId;
 
-    el.categoryLegend.querySelectorAll('[data-category]').forEach((btn) => {
-      const active = btn.getAttribute('data-category') === state.activeCategory;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    applyTreeFilters();
+    renderCategoryChips(el.categoryLegend, state.activeCategory);
+    if (tree3d) tree3d.applyFilter(state.activeCategory, state.searchQuery);
   });
 
+  // Жанды іздеу
   el.searchInput.addEventListener('input', () => {
     state.searchQuery = el.searchInput.value;
-    applyTreeFilters();
+    if (tree3d) tree3d.applyFilter(state.activeCategory, state.searchQuery);
     renderSuggestions();
   });
 
@@ -979,7 +745,7 @@ function bindEvents() {
       const q = state.searchQuery.trim().toLowerCase();
       if (!q) return;
       const first = TEACHERS.find((t) => teacherMatchesQuery(t, q));
-      if (first) scrollToTeacher(first.id);
+      if (first) focusTeacherInScene(first.id);
     } else if (e.key === 'Escape') {
       el.searchSuggestions.hidden = true;
     }
@@ -988,7 +754,7 @@ function bindEvents() {
   el.searchClear.addEventListener('click', () => {
     state.searchQuery = '';
     el.searchInput.value = '';
-    applyTreeFilters();
+    if (tree3d) tree3d.applyFilter(state.activeCategory, '');
     renderSuggestions();
     el.searchInput.focus();
   });
@@ -996,7 +762,7 @@ function bindEvents() {
   el.searchSuggestions.addEventListener('click', (e) => {
     const item = e.target.closest('[data-focus-id]');
     if (!item) return;
-    scrollToTeacher(item.getAttribute('data-focus-id'));
+    focusTeacherInScene(item.getAttribute('data-focus-id'));
   });
 
   document.addEventListener('click', (e) => {
@@ -1005,6 +771,7 @@ function bindEvents() {
     }
   });
 
+  // Дыбыс батырмасы (әдепкі бойынша өшірулі)
   el.soundToggle.addEventListener('click', () => {
     const enabled = soundFX.toggle();
     el.soundToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
@@ -1016,6 +783,42 @@ function bindEvents() {
     showToast(enabled ? 'Дыбыстар қосылды' : 'Дыбыстар өшірілді', 'info');
   });
 
+  // «Тізім» шторкасы
+  el.openListBtn.addEventListener('click', openListSheet);
+  el.sheetClose.addEventListener('click', closeListSheet);
+  el.sheetDone.addEventListener('click', closeListSheet);
+  el.listSheet.addEventListener('click', (e) => {
+    if (e.target === el.listSheet) closeListSheet();
+  });
+
+  el.sheetSearch.addEventListener('input', () => {
+    state.sheetSearchQuery = el.sheetSearch.value;
+    renderSheetList();
+  });
+
+  el.sheetCategories.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-category]');
+    if (!chip) return;
+    const catId = chip.getAttribute('data-category');
+    state.sheetCategory =
+      catId === 'all' || state.sheetCategory === catId ? 'all' : catId;
+    renderCategoryChips(el.sheetCategories, state.sheetCategory);
+    renderSheetList();
+  });
+
+  el.sheetTeachersList.addEventListener('click', (e) => {
+    const focusBtn = e.target.closest('[data-sheet-focus]');
+    if (focusBtn) {
+      e.stopPropagation();
+      focusTeacherInScene(focusBtn.getAttribute('data-sheet-focus'));
+      return;
+    }
+    const row = e.target.closest('[data-sheet-toggle]');
+    if (!row) return;
+    toggleTeacherSelection(row.getAttribute('data-sheet-toggle'));
+  });
+
+  // Модалды терезе
   el.openVoteModal.addEventListener('click', openModal);
   el.modalClose.addEventListener('click', closeModal);
   el.modalCancel.addEventListener('click', closeModal);
@@ -1024,7 +827,10 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !el.voteModal.hidden) closeModal();
+    if (e.key === 'Escape') {
+      if (!el.voteModal.hidden) closeModal();
+      else if (!el.listSheet.hidden) closeListSheet();
+    }
   });
 
   el.modalTeachersList.addEventListener('click', (e) => {
@@ -1068,12 +874,11 @@ function bindEvents() {
       state.selectedIds = [];
       state.nominations = {};
       state.comments = {};
+      document.body.classList.remove('has-voted-screen');
       el.votedScreen.hidden = true;
       el.votingView.hidden = false;
-      el.selectionDock.hidden = false;
-      el.searchInput.closest('.search-wrap').style.visibility = '';
-      renderTree();
       syncSelectionUI();
+      update3DPauseState();
       showToast('Демо-дауыс тазартылды. Қайта тексеруге болады.', 'info');
       return;
     }
@@ -1082,12 +887,6 @@ function bindEvents() {
       window.location.href = './index.html?preview=1';
     }
   });
-
-  if (typeof MOBILE_QUERY.addEventListener === 'function') {
-    MOBILE_QUERY.addEventListener('change', renderTree);
-  } else if (typeof MOBILE_QUERY.addListener === 'function') {
-    MOBILE_QUERY.addListener(renderTree);
-  }
 }
 
 /* ============================================================================
@@ -1095,9 +894,7 @@ function bindEvents() {
  * ============================================================================ */
 
 async function init() {
-  initWinterSky(el.snowCanvas);
-  renderCategoryLegend();
-  renderTree();
+  renderCategoryChips(el.categoryLegend, state.activeCategory);
   syncSelectionUI();
   bindEvents();
 
@@ -1108,6 +905,7 @@ async function init() {
     el.demoPill.hidden = false;
   }
 
+  // Санауыш пен fingerprint тексеруін қатар орындаймыз
   const [totalResult, visitorId] = await Promise.all([
     getTotalVoters().catch((err) => {
       console.warn('Дауыс санын алу мүмкін болмады:', err);
@@ -1119,20 +917,43 @@ async function init() {
   state.visitorId = visitorId;
   updateVoteCounterUI(totalResult);
 
-  if (IS_PREVIEW) {
-    return;
+  if (!IS_PREVIEW) {
+    const votedLocally = Boolean(localStorage.getItem(getVotedStorageKey()));
+    let votedInDb = false;
+    try {
+      votedInDb = await hasFingerprintVoted(visitorId);
+    } catch (err) {
+      console.warn('Базадан fingerprint тексеру мүмкін болмады:', err);
+    }
+
+    if (votedLocally || votedInDb) {
+      showVotedScreen('already-voted');
+      return;
+    }
   }
 
-  const votedLocally = Boolean(localStorage.getItem(getVotedStorageKey()));
-  let votedInDb = false;
-  try {
-    votedInDb = await hasFingerprintVoted(visitorId);
-  } catch (err) {
-    console.warn('Базадан fingerprint тексеру мүмкін болмады:', err);
-  }
+  // 3D шыршаны іске қосу (WebGL қатесі болса автоматты түрде «Тізім» ашылады)
+  tree3d = await createTree3D({
+    container: el.sceneContainer,
+    teachers: DISPLAY_TEACHERS,
+    getCategory: getCategoryById,
+    getInitials,
+    onToggleTeacher: toggleTeacherSelection,
+    onFirstInteract: () => {
+      el.orbitHint.classList.add('is-hidden');
+    },
+    onWebGLError: () => {
+      state.webglFailed = true;
+      el.orbitHint.classList.add('is-hidden');
+      el.webglFallbackNote.hidden = false;
+      openListSheet();
+    },
+  });
 
-  if (votedLocally || votedInDb) {
-    showVotedScreen('already-voted');
+  if (tree3d && !tree3d.isFallback) {
+    tree3d.setTotalVoters(state.totalVoters);
+    tree3d.setSelectedIds(state.selectedIds);
+    tree3d.applyFilter(state.activeCategory, state.searchQuery);
   }
 }
 

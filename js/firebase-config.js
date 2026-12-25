@@ -538,3 +538,47 @@ export async function toggleCommentVisibility(voteId, selectionIndex, hidden) {
   await fsMod.updateDoc(ref, { selections });
   return true;
 }
+
+/**
+ * Барлық дауыс беру деректерін толық тазарту (тек әкімшіге арналған).
+ * votes, fingerprints коллекцияларын өшіріп, meta/stats санауышын 0-ге түсіреді.
+ */
+export async function clearAllVotingData() {
+  if (DEMO_MODE) {
+    writeDemoDB({
+      totalVoters: 0,
+      fingerprints: {},
+      votes: [],
+    });
+    localStorage.removeItem(VOTED_STORAGE_KEY_DEMO);
+    return { deletedVotes: 0, deletedFingerprints: 0 };
+  }
+
+  const { db, fsMod } = await getFirebaseServices();
+  const [votesSnap, fpSnap] = await Promise.all([
+    fsMod.getDocs(fsMod.collection(db, 'votes')),
+    fsMod.getDocs(fsMod.collection(db, 'fingerprints')),
+  ]);
+
+  const refsToDelete = [
+    ...votesSnap.docs.map((d) => d.ref),
+    ...fpSnap.docs.map((d) => d.ref),
+  ];
+
+  // Firestore batch лимиті 500 операция — 400-ден бөліп өшіреміз
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+    const batch = fsMod.writeBatch(db);
+    refsToDelete.slice(i, i + CHUNK_SIZE).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+
+  // Жалпы санауышты 0-ге түсіру
+  await fsMod.setDoc(fsMod.doc(db, 'meta', 'stats'), { totalVoters: 0 });
+  localStorage.removeItem(VOTED_STORAGE_KEY_LIVE);
+
+  return {
+    deletedVotes: votesSnap.size,
+    deletedFingerprints: fpSnap.size,
+  };
+}

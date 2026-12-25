@@ -2,21 +2,31 @@
 <html lang="kk">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Мектептің жаңа жылдық шыршасы — Ұстаздарға дауыс беру</title>
-  <meta name="description" content="Сүйікті ұстаздарға арналған жасырын жаңа жылдық дауыс беру. 1-ден 5-ке дейін ұстаз таңдап, шыршада жұлдыз жағыңыз." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Мектептің 3D жаңа жылдық шыршасы — Ұстаздарға дауыс беру</title>
+  <meta name="description" content="Сүйікті ұстаздарға арналған интерактивті 3D жаңа жылдық дауыс беру. 1-ден 5-ке дейін ұстаз таңдап, шыршада жұлдыз жағыңыз." />
   <link
     rel="icon"
     type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1814'/%3E%3Cpath d='M32 10 L36 26 L52 32 L36 38 L32 54 L28 38 L12 32 L28 26 Z' fill='%23d6b36a'/%3E%3C/svg%3E"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050e1c'/%3E%3Cpath d='M32 10 L36 26 L52 32 L36 38 L32 54 L28 38 L12 32 L28 26 Z' fill='%23ffd97d'/%3E%3C/svg%3E"
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Golos+Text:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./css/style.css" />
+
+  <!-- Three.js 0.169.0 Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
 
   <!-- FingerprintJS (IP мекенжайы бойынша бұғаттамай, құрылғы хэшін анықтау) -->
   <script defer src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@4/dist/fp.min.js"></script>
@@ -24,170 +34,161 @@
   <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 </head>
 <body>
-  <!-- Қалыптасқан жұмсақ қар мен жұлдыздар қабаты -->
-  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+  <!-- Толық экранды 3D дауыс беру сахнасы -->
+  <main class="voting-stage" id="voting-view">
+    <!-- Түнгі аспан фоны және 3D Three.js сахнасы -->
+    <div class="sky-backdrop" aria-hidden="true">
+      <div class="sky-backlight"></div>
+    </div>
+    <div id="scene-container" class="scene-container" aria-label="Интерактивті 3D жаңа жылдық шырша"></div>
 
-  <!-- Нәзік қағаз фактурасы мен шырша артындағы жылы ай сәулесі -->
-  <div class="paper-grain" aria-hidden="true"></div>
-  <div class="moon-halo" aria-hidden="true"></div>
-
-  <!-- Жоғарғы шағын панель: іздеу + санауыш + дыбыс -->
-  <header class="top-bar" id="top-bar">
-    <div class="top-bar__inner">
-      <div class="search-wrap" id="search-wrap">
-        <span class="search-wrap__icon" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="7.5"></circle>
-            <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
-          </svg>
-        </span>
-        <input
-          type="search"
-          id="teacher-search"
-          class="search-input"
-          placeholder="Ұстазды немесе пәнді іздеу..."
-          autocomplete="off"
-          aria-label="Ұстазды немесе пәнді іздеу"
-        />
-        <button
-          type="button"
-          id="search-clear"
-          class="search-clear"
-          aria-label="Іздеуді тазарту"
-          hidden
-        >×</button>
-        <ul class="search-suggestions" id="search-suggestions" role="listbox" hidden></ul>
-      </div>
-
-      <div class="top-bar__status">
-        <div class="vote-counter" id="vote-counter" title="Жалпы дауыс бергендер саны (рейтинг жасырын)">
-          <span class="vote-counter__dot" aria-hidden="true"></span>
-          <span class="vote-counter__text">
-            Шыршада <strong id="vote-count">—</strong> <span id="vote-word">дауыс</span> жанды
-          </span>
+    <!-- Жоғарғы ықшам HUD панель -->
+    <header class="top-hud" id="top-bar">
+      <div class="top-hud__inner">
+        <div class="hero-head">
+          <h1 class="hero-head__title">Сүйікті ұстазыңды таңда!</h1>
+          <p class="hero-head__subtitle">1-ден 5-ке дейін таңдап, жаңа жылдық тілегіңді қалдыр — дауыс беру толықтай жасырын</p>
         </div>
 
-        <button
-          type="button"
-          id="sound-toggle"
-          class="sound-toggle"
-          aria-pressed="false"
-          aria-label="Жаңа жылдық дыбыстарды қосу"
-          title="Жұмсақ дыбыстарды қосу"
-        >
-          <span id="sound-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <line x1="22" y1="9" x2="16" y2="15"></line>
-              <line x1="16" y1="9" x2="22" y2="15"></line>
+        <div class="top-hud__row">
+          <div class="brand-pill">
+            <span class="brand-pill__title">Жаңа жылдық шырша</span>
+            <span class="vote-counter" id="vote-counter" title="Жалпы дауыс бергендер саны">
+              <span class="vote-counter__spark" aria-hidden="true">✨</span>
+              <strong id="vote-count">—</strong> <span id="vote-word">дауыс</span>
+            </span>
+          </div>
+
+          <div class="top-hud__actions">
+            <button
+              type="button"
+              id="sound-toggle"
+              class="hud-icon-btn"
+              aria-pressed="false"
+              aria-label="Жаңа жылдық дыбыстарды қосу"
+              title="Жұмсақ дыбыстарды қосу"
+            >
+              <span id="sound-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <line x1="22" y1="9" x2="16" y2="15"></line>
+                  <line x1="16" y1="9" x2="22" y2="15"></line>
+                </svg>
+              </span>
+            </button>
+
+            <button type="button" id="open-list-btn" class="hud-list-btn" aria-controls="list-sheet" aria-expanded="false">
+              <span aria-hidden="true">📋</span>
+              <span>Тізім</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="search-wrap" id="search-wrap">
+          <span class="search-wrap__icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7.5"></circle>
+              <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
             </svg>
           </span>
+          <input
+            type="search"
+            id="teacher-search"
+            class="search-input"
+            placeholder="Ұстазды немесе пәнді іздеу..."
+            autocomplete="off"
+            aria-label="Ұстазды немесе пәнді іздеу"
+          />
+          <button
+            type="button"
+            id="search-clear"
+            class="search-clear"
+            aria-label="Іздеуді тазарту"
+            hidden
+          >×</button>
+          <ul class="search-suggestions" id="search-suggestions" role="listbox" hidden></ul>
+        </div>
+
+        <!-- Бір жолға көлденең сырғытылатын санат сүзгілері -->
+        <div class="category-legend" id="category-legend" role="group" aria-label="Пән санаттары бойынша сүзгі"></div>
+
+        <!-- Демо немесе алдын ала қарау белгісі -->
+        <div class="demo-pill" id="demo-pill" hidden>
+          <span>Демо-режим: деректер осы браузерде сақталады</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Алғашқы кіру кезіндегі кеңес (алғаш тигеннен кейін жоғалады) -->
+    <div class="orbit-hint" id="orbit-hint" aria-hidden="true">
+      <span class="orbit-hint__hand">👆</span>
+      <span>Шыршаны саусақпен айналдырып, сүйікті ұстаздарыңызды таңдаңыз</span>
+    </div>
+
+    <!-- Төменгі таңдау жолағы (Dock) -->
+    <div class="selection-dock" id="selection-dock" aria-live="polite">
+      <div class="selection-dock__inner">
+        <div class="selection-dock__info">
+          <div class="selection-dock__counter">
+            Таңдалды: <strong id="selected-count">0</strong> / 5
+          </div>
+          <div class="selection-chips" id="selection-chips">
+            <span class="selection-chips__hint">1–5 ұстазды таңдаңыз</span>
+          </div>
+        </div>
+
+        <button type="button" id="open-vote-modal" class="btn btn--cta btn--dock" disabled>
+          🎁 Дауыс беру
         </button>
       </div>
     </div>
-  </header>
+  </main>
 
-  <!-- Демо немесе алдын ала қарау жолағы -->
-  <div class="demo-pill" id="demo-pill" hidden>
-    <span>Демо-режим: деректер осы браузерде ғана сақталады</span>
-  </div>
-
-  <!-- Негізгі бөлім: жинақы тақырып және иллюстрациялық шырша -->
-  <main class="page-main" id="voting-view">
-    <section class="hero">
-      <div class="hero__kicker">Мектептің жаңа жылдық дауыс беруі</div>
-      <h1 class="hero__title">Сүйікті ұстазыңа <em>жұлдыз жақ</em></h1>
-      <p class="hero__subtitle">
-        1-ден <strong>5-ке</strong> дейін сүйікті ұстазыңызды таңдаңыз — дауыс беру толықтай жасырын.
-      </p>
-      <div class="category-legend" id="category-legend" role="group" aria-label="Пән санаттары бойынша сүзгі"></div>
-    </section>
-
-    <!-- Шырша сахнасы -->
-    <section class="tree-stage" aria-label="Ұстаздар шыршасы">
-      <div class="tree-wrapper" id="tree-wrapper">
-        <!-- Сегіз қырлы жез Шолпан жұлдызы -->
-        <div class="tree-star-wrap" aria-hidden="true">
-          <div class="tree-star-halo"></div>
-          <svg class="tree-star" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="brassLight" x1="20%" y1="0%" x2="80%" y2="100%">
-                <stop offset="0%" stop-color="#f7ebd0" />
-                <stop offset="52%" stop-color="#d9b468" />
-                <stop offset="100%" stop-color="#8f6d2e" />
-              </linearGradient>
-              <linearGradient id="brassDark" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#c9a255" />
-                <stop offset="100%" stop-color="#6e501d" />
-              </linearGradient>
-            </defs>
-            <!-- Кіші диагональды сәулелер -->
-            <path d="M60 60 L34 34 L54 48 Z" fill="url(#brassDark)" />
-            <path d="M60 60 L86 34 L66 48 Z" fill="url(#brassLight)" />
-            <path d="M60 60 L86 86 L66 72 Z" fill="url(#brassDark)" />
-            <path d="M60 60 L34 86 L54 72 Z" fill="url(#brassDark)" />
-            <!-- Негізгі 4 қырлы Шолпан жұлдызы -->
-            <path d="M60 8 L60 60 L51 51 Z" fill="#f9efda" />
-            <path d="M60 8 L69 51 L60 60 Z" fill="url(#brassLight)" />
-            <path d="M112 60 L60 60 L69 51 Z" fill="#f3e1b8" />
-            <path d="M112 60 L69 69 L60 60 Z" fill="url(#brassDark)" />
-            <path d="M60 112 L60 60 L69 69 Z" fill="url(#brassDark)" />
-            <path d="M60 112 L51 69 L60 60 Z" fill="url(#brassLight)" />
-            <path d="M8 60 L60 60 L51 69 Z" fill="url(#brassDark)" />
-            <path d="M8 60 L51 51 L60 60 Z" fill="#f7e8c6" />
-            <circle cx="60" cy="60" r="3.5" fill="#fffaf0" />
-            <!-- Нәзік шеңбер өрнегі -->
-            <circle cx="60" cy="60" r="21" stroke="#e3c685" stroke-opacity="0.35" stroke-width="0.9" />
-          </svg>
+  <!-- «Тізім» жылжымалы парағы (Bottom Sheet — жылдам таңдау және WebGL fallback) -->
+  <div class="sheet-backdrop" id="list-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="sheet-title" class="sheet-title">Ұстаздар тізімі</h2>
+          <p class="sheet-subtitle">
+            Таңдалды: <strong id="sheet-selected-count">0</strong> / 5 — таңдау 3D шыршамен бірден сәйкестендіріледі
+          </p>
         </div>
-
-        <!-- Біртұтас шырша сұлбасы және ойыншықтар қатарлары -->
-        <div class="tree-body" id="tree-body">
-          <div class="tree-backdrop" id="tree-backdrop" aria-hidden="true"></div>
-          <div class="tree-tiers" id="tree-tiers"></div>
-        </div>
-
-        <!-- Діңгек және тыныш қарлы белес -->
-        <div class="tree-base" aria-hidden="true">
-          <div class="tree-trunk"></div>
-          <div class="tree-snowdrift-wrap">
-            <svg class="tree-snowdrift-svg" viewBox="0 0 1200 100" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="driftTop" x1="50%" y1="0%" x2="50%" y2="100%">
-                  <stop offset="0%" stop-color="#dfe7e1" stop-opacity="0.22" />
-                  <stop offset="45%" stop-color="#cbd6cf" stop-opacity="0.09" />
-                  <stop offset="100%" stop-color="#0a1411" stop-opacity="0" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M0 72 C220 34, 420 26, 600 26 C780 26, 980 34, 1200 72 L1200 100 L0 100 Z"
-                fill="url(#driftTop)"
-              />
-              <path
-                d="M120 56 C280 31, 440 26, 600 26 C760 26, 920 31, 1080 56"
-                fill="none"
-                stroke="#d6b36a"
-                stroke-opacity="0.32"
-                stroke-width="1"
-              />
-            </svg>
-          </div>
-        </div>
+        <button type="button" id="sheet-close" class="modal-close" aria-label="Тізімді жабу">×</button>
       </div>
 
-      <footer class="site-footer">
-        <a href="./admin.html" class="admin-link">Ұйымдастырушыларға кіру</a>
-      </footer>
-    </section>
-  </main>
+      <div class="sheet-fallback-note" id="webgl-fallback-note" hidden>
+        Құрылғыңызда 3D көрініс қолжетімсіз. Төмендегі тізім арқылы ыңғайлы дауыс бере аласыз.
+      </div>
+
+      <div class="sheet-controls">
+        <input
+          type="search"
+          id="sheet-search"
+          class="sheet-search"
+          placeholder="Аты-жөні немесе пәні..."
+          autocomplete="off"
+          aria-label="Тізімнен іздеу"
+        />
+        <div class="category-legend category-legend--sheet" id="sheet-categories"></div>
+      </div>
+
+      <div class="sheet-body" id="sheet-teachers-list"></div>
+
+      <div class="sheet-footer">
+        <button type="button" id="sheet-done" class="btn btn--cta btn--sheet-done">Дайын</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Дауыс берген соң / қайта кіргендегі экран -->
   <section class="voted-screen" id="voted-screen" hidden aria-live="polite">
     <div class="voted-card">
       <div class="voted-card__emblem" id="voted-icon" aria-hidden="true">
         <svg width="36" height="36" viewBox="0 0 64 64" fill="none">
-          <path d="M32 6 L36 26 L56 32 L36 38 L32 58 L28 38 L8 32 L28 26 Z" fill="#d6b36a" />
-          <circle cx="32" cy="32" r="24" stroke="#d6b36a" stroke-opacity="0.35" stroke-width="1" />
+          <path d="M32 6 L36 26 L56 32 L36 38 L32 58 L28 38 L8 32 L28 26 Z" fill="#ffd97d" />
+          <circle cx="32" cy="32" r="24" stroke="#ffd97d" stroke-opacity="0.35" stroke-width="1" />
         </svg>
       </div>
       <div class="voted-card__badge" id="voted-badge">Дауыс қабылданды</div>
@@ -209,31 +210,12 @@
       </p>
 
       <div class="voted-card__actions">
-        <a href="./admin.html" class="btn btn--ghost">Ұйымдастырушы панелі</a>
         <button type="button" id="demo-reset-btn" class="btn btn--demo-reset" hidden>
           Сынақ үшін қалпына келтіру
         </button>
       </div>
     </div>
   </section>
-
-  <!-- Төменгі таңдау жолағы -->
-  <div class="selection-dock" id="selection-dock" aria-live="polite">
-    <div class="selection-dock__inner">
-      <div class="selection-dock__info">
-        <div class="selection-dock__counter">
-          Таңдалды: <strong id="selected-count">0</strong> / 5
-        </div>
-        <div class="selection-chips" id="selection-chips">
-          <span class="selection-chips__hint">Шыршадағы ойыншықтарды басыңыз</span>
-        </div>
-      </div>
-
-      <button type="button" id="open-vote-modal" class="btn btn--cta" disabled>
-        Дауыс беру
-      </button>
-    </div>
-  </div>
 
   <!-- Растау және тілек жазу терезесі -->
   <div class="modal-backdrop" id="vote-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
